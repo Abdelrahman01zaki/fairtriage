@@ -80,7 +80,7 @@ This document maps FairTriage's target six-layer architecture onto the current r
   - `build_summary.py`: builds `data/grid_summary.json` from two saved grid runs and names each run by sha256.
   - `static/index.html`: the single page, with no build step and no external library.
 - **Known Limitations & Planned:**
-  - The API takes an optional `stay_minutes` from a fixed list (30, 60, 120 or 240); the page does not offer it yet.
+  - The API takes an optional `stay_minutes` from a fixed list (30, 60, 120 or 240); the page offers it as the Bed stay setting.
   - `pyproject.toml` declares `static/index.html` and `data/grid_summary.json` as package data and a test checks the declaration; a wheel built that way contained both (checked once by hand).
   - No route serves Pareto analysis, Lorenz curves or counterfactual inspection.
   - Other entry points: the benchmark CLIs (`grid.py`, `grid_specialty.py`) and the scripts in `examples/`.
@@ -108,3 +108,4 @@ Point-in-time technical decisions, measured benchmark limits, and pinned hashes 
 - [ADR 0007](adr/0007-full-hospitals-stay-in-the-problem.md): Full hospitals stay in the allocation problem with zero capacity.
 - [ADR 0008](adr/0008-a-bed-can-become-free-again-after-a-stay.md): Optional bed stay, so a bed can become free again.
 - [ADR 0009](adr/0009-waiting-time-under-a-bed-stay.md): Waiting time under a bed stay, measured grids, and clipping limits.
+- [ADR 0010](adr/0010-the-local-workbench.md): The local workbench: standard library only, loopback, GET only, every value read from the engine or a saved summary.
