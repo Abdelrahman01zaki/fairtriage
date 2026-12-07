@@ -43,6 +43,34 @@ def category_horizon_wait(category: TriageCategory) -> Metric:
     return measure
 
 
+def total_horizon_wait(record: RunRecord) -> float | None:
+    """Total wait of every casualty, clock stopped at the run's horizon.
+
+    Each category's ``count`` times its ``mean_wait``, added up. None if the
+    record has no horizon waits. A float sum: compare it within a tolerance.
+    """
+    if not record.horizon_waits:
+        return None
+    return sum(item.count * item.mean_wait for item in record.horizon_waits)
+
+
+DEFAULT_METRIC = "red_served"
+METRIC_NAMES = (DEFAULT_METRIC, "red_wait", "black_wait", "total_wait")
+
+
+def metric_by_name(name: str) -> Metric:
+    """The metric a command-line ``--metric`` name stands for."""
+    if name == "red_served":
+        return category_served_fraction(TriageCategory.RED)
+    if name == "red_wait":
+        return category_horizon_wait(TriageCategory.RED)
+    if name == "black_wait":
+        return category_horizon_wait(TriageCategory.BLACK)
+    if name == "total_wait":
+        return total_horizon_wait
+    raise ValueError(f"unknown metric {name!r}; choose from {METRIC_NAMES}")
+
+
 def paired_differences(
     records: Iterable[RunRecord],
     spec_name: str,

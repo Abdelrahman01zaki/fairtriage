@@ -25,7 +25,9 @@ from pathlib import Path
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.allocation.optimal import optimal_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
-    category_served_fraction,
+    DEFAULT_METRIC,
+    METRIC_NAMES,
+    metric_by_name,
     paired_differences,
 )
 from ai_intelligence_lab.fairtriage.benchmark.grid import (
@@ -51,7 +53,6 @@ from ai_intelligence_lab.fairtriage.benchmark.storage import (
     read_records,
     write_records,
 )
-from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 
@@ -71,8 +72,11 @@ COMPARISONS = (
 )
 
 
-def grid_specs() -> dict[str, ScenarioSpec]:
-    """Every cell of the grid, named, in a fixed order."""
+def grid_specs(stay_minutes: float | None = None) -> dict[str, ScenarioSpec]:
+    """Every cell of the grid, named, in a fixed order.
+
+    ``stay_minutes`` goes to every spec. None keeps every hash as it was.
+    """
     return {
         cell_name(beds, ambulances, window): ScenarioSpec(
             casualties=CASUALTIES,
@@ -82,6 +86,7 @@ def grid_specs() -> dict[str, ScenarioSpec]:
             report_window=window,
             special_hospitals=SPECIAL_HOSPITALS,
             special_need_share=SPECIAL_NEED_SHARE,
+            stay_minutes=stay_minutes,
         )
         for beds in BEDS
         for ambulances in AMBULANCES
@@ -99,9 +104,12 @@ def grid_policies() -> dict[str, Policy]:
     }
 
 
-def run_grid(seeds: Iterable[int]) -> tuple[RunRecord, ...]:
+def run_grid(
+    seeds: Iterable[int], *, stay_minutes: float | None = None
+) -> tuple[RunRecord, ...]:
     """Run every cell under all four policies on every seed."""
-    return run_experiment(Experiment(grid_specs(), tuple(seeds), grid_policies()))
+    specs = grid_specs(stay_minutes)
+    return run_experiment(Experiment(specs, tuple(seeds), grid_policies()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,15 +121,18 @@ class ComparisonSummary:
 
 
 def summarize(
-    records: Iterable[RunRecord], *, min_pairs: int = 100
+    records: Iterable[RunRecord],
+    *,
+    min_pairs: int = 100,
+    metric: str = DEFAULT_METRIC,
 ) -> tuple[ComparisonSummary, ...]:
-    """Per comparison and cell: first minus second in the share of red served."""
+    """Per comparison and cell: first minus second in ``metric``."""
     kept = tuple(records)
-    metric = category_served_fraction(TriageCategory.RED)
+    measure = metric_by_name(metric)
     rows: list[ComparisonSummary] = []
     for first, second in COMPARISONS:
         for name in grid_specs():
-            diffs = paired_differences(kept, name, first, second, metric)
+            diffs = paired_differences(kept, name, first, second, measure)
             summary = paired_summary(diffs, min_pairs=min_pairs)
             rows.append(ComparisonSummary(name, first, second, summary))
     return tuple(rows)
@@ -139,16 +150,21 @@ def format_table(rows: Iterable[ComparisonSummary]) -> str:
     return "\n".join(lines)
 
 
-def _run(out: Path, seeds: int) -> int:
+def _run(out: Path, seeds: int, stay_minutes: float | None) -> int:
     if seeds < 1:
         print("--seeds must be at least 1", file=sys.stderr)
+        return 2
+    try:
+        grid_specs(stay_minutes)
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 2
     if out.exists():
         print(f"{out} already exists; choose a new --out", file=sys.stderr)
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
-    records = run_grid(range(seeds))
+    records = run_grid(range(seeds), stay_minutes=stay_minutes)
     try:
         written = write_records(out, records)
     except FileExistsError:
@@ -160,8 +176,11 @@ def _run(out: Path, seeds: int) -> int:
     return 0
 
 
-def _summarize(path: Path, min_pairs: int) -> int:
-    print(format_table(summarize(read_records(path), min_pairs=min_pairs)))
+def _summarize(path: Path, min_pairs: int, metric: str) -> int:
+    rows = summarize(read_records(path), min_pairs=min_pairs, metric=metric)
+    if metric != DEFAULT_METRIC:
+        print(f"metric: {metric}")
+    print(format_table(rows))
     return 0
 
 
@@ -174,13 +193,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     run = commands.add_parser("run", help="run every cell and save the records")
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--seeds", type=int, default=1000)
+    run.add_argument("--stay-minutes", type=float, default=None)
     read = commands.add_parser("summarize", help="summarize a saved run")
     read.add_argument("path", type=Path)
     read.add_argument("--min-pairs", type=int, default=100)
+    read.add_argument("--metric", choices=METRIC_NAMES, default=DEFAULT_METRIC)
     args = parser.parse_args(argv)
     if args.command == "run":
-        return _run(args.out, args.seeds)
-    return _summarize(args.path, args.min_pairs)
+        return _run(args.out, args.seeds, args.stay_minutes)
+    return _summarize(args.path, args.min_pairs, args.metric)
 
 
 if __name__ == "__main__":
