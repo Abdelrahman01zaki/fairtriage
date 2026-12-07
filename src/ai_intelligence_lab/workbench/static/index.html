@@ -85,9 +85,16 @@ are in bold and marked "yes".</p>
 <p class="small">Beds used by each allocator:</p>
 <table id="cmp-beds"></table>
 <p id="cmp-facts"></p>
-<p class="small">The engine does not record why it chose a hospital, so nothing on this
-page explains the difference. Read the rows above and treat any explanation as a
-hypothesis to test, not a result.</p>
+<p class="small">The decision steps below show what the loop knew and what the
+allocator answered at each dispatch. They do not show the allocator's inner
+reasoning.</p>
+</section>
+
+<section id="trace">
+<h2>Why did this casualty go there? One dispatch at a time</h2>
+<button id="tr-prev" type="button">Previous</button>
+<button id="tr-next" type="button">Next</button>
+<div id="tr-box" aria-live="polite"></div>
 </section>
 
 <h2>Reproducibility</h2>
@@ -401,6 +408,41 @@ function compare(scenario, g, o) {
     ". Served only under optimal: " + names(onlyO) + ".";
 }
 
+let trace = { steps: [], at: 0, policy: "", cats: new Map() };
+
+function setTrace(scenario, reply) {
+  const cats = new Map(scenario.casualties.map((c) => [c.id, c.category.toLowerCase()]));
+  trace = { steps: reply.steps, at: 0, policy: reply.policy, cats: cats };
+  showStep();
+}
+
+function showStep() {
+  const total = trace.steps.length, s = trace.steps[trace.at];
+  const who = (id) => id + " (" + trace.cats.get(id) + ")";
+  $("tr-prev").disabled = trace.at <= 0;
+  $("tr-next").disabled = trace.at >= total - 1;
+  const lines = s ? [
+    "Step " + (trace.at + 1) + " of " + total + " (" + trace.policy + "), minute " +
+      s.time.toFixed(1) + ": " + who(s.casualty_id) + " sent with " + s.ambulance_id +
+      " to " + s.hospital_id,
+    "Waiting, in serving order: " + s.waiting.map(who).join(", "),
+    "Free beds before this dispatch: " +
+      s.free_beds.map((b) => b.hospital_id + ": " + b.beds).join(", "),
+    "Allocator's plan: " +
+      s.planned.map((x) => who(x.casualty_id) + " to " + x.hospital_id).join(", "),
+    "Given no hospital: " + (s.unplaced.length
+      ? s.unplaced.map((x) => who(x.casualty_id) + ": " + x.reason).join("; ")
+      : "none"),
+  ] : ["No ambulance was sent in this run."];
+  $("tr-box").replaceChildren(...lines.map((line) => {
+    const node = document.createElement("p");
+    node.textContent = line;
+    return node;
+  }));
+}
+
+function moveStep(by) { trace.at += by; showStep(); }
+
 function say(text) { $("status").textContent = text; }
 
 async function run() {
@@ -410,13 +452,14 @@ async function run() {
   say("Loading...");
   try {
     const other = alloc === "greedy" ? "optimal" : "greedy";
-    const [sc, a, b, alt] = await Promise.all([
+    const [sc, a, b, alt, tr] = await Promise.all([
       get("/api/scenario?" + base),
       get("/api/simulate?" + base + "&policy=" + alloc),
       get("/api/simulate?" + base + "&policy=" + alloc + "_fifo"),
       grid === "specialty"
         ? get("/api/simulate?" + base + "&policy=" + other)
         : Promise.resolve(null),
+      get("/api/trace?" + base + "&policy=" + alloc),
     ]);
     const meta = cellsOf(grid).find((c) => c.cell === cell);
     $("info").textContent = meta
@@ -430,6 +473,7 @@ async function run() {
     waits($("waits"), sc.scenario, a.result, b.result);
     counts(sc.scenario, a.result, b.result);
     compare(sc.scenario, alloc === "greedy" ? a : alt, alloc === "optimal" ? a : alt);
+    setTrace(sc.scenario, tr);
     $("digests").textContent = a.policy + ": " + a.sha256 + "\n" + b.policy + ": " + b.sha256;
     say("");
   } catch (error) {
@@ -451,6 +495,8 @@ async function init() {
   $("heat-pick").addEventListener("change", heat);
   $("grid").addEventListener("change", () => { fillCells(); fillAlloc(); });
   $("go").addEventListener("click", run);
+  $("tr-prev").addEventListener("click", () => moveStep(-1));
+  $("tr-next").addEventListener("click", () => moveStep(1));
   run();
 }
 
