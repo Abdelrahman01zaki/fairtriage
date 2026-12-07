@@ -9,6 +9,7 @@ of their own. The data is illustrative simulation data, not a real incident.
 import hashlib
 import json
 from collections.abc import Collection
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +30,9 @@ from ai_intelligence_lab.workbench.serialize import (
 
 SUMMARY_PATH = Path(__file__).parent / "data" / "grid_summary.json"
 GRIDS = ("plain", "specialty")
+# The bed stays the workbench offers, in minutes: the ones measured in ADR 0008
+# and ADR 0009. A request names one of them or none.
+STAYS = {"30": 30.0, "60": 60.0, "120": 120.0, "240": 240.0}
 
 Reply = tuple[int, dict[str, Any]]
 
@@ -61,13 +65,24 @@ def _seed(params: dict[str, str]) -> int:
     return int(text)
 
 
+def _stay(params: dict[str, str]) -> float | None:
+    if "stay_minutes" not in params:
+        return None
+    return STAYS[_choice(params, "stay_minutes", STAYS)]
+
+
 def _chosen(
     params: dict[str, str],
 ) -> tuple[str, str, int, ScenarioSpec, dict[str, Policy]]:
     grid_name = _choice(params, "grid", GRIDS)
     specs, policies = _grid(grid_name)
     cell = _choice(params, "cell", specs)
-    return grid_name, cell, _seed(params), specs[cell], policies
+    seed = _seed(params)
+    spec = specs[cell]
+    stay = _stay(params)
+    if stay is not None:
+        spec = replace(spec, stay_minutes=stay)
+    return grid_name, cell, seed, spec, policies
 
 
 def _digest(data: dict[str, Any]) -> str:
@@ -82,6 +97,7 @@ def _scenario(params: dict[str, str]) -> Reply:
         "cell": cell,
         "seed": seed,
         "spec_hash": spec_hash(spec),
+        "stay_minutes": spec.stay_minutes,
         "scenario": scenario_to_dict(generate_scenario(spec, seed=seed)),
     }
 
@@ -97,6 +113,7 @@ def _simulate(params: dict[str, str]) -> Reply:
             allocator=policy.allocator,
             repositioning=policy.repositioning,
             priority=policy.priority,
+            stay_minutes=spec.stay_minutes,
         )
     )
     return 200, {
@@ -105,6 +122,7 @@ def _simulate(params: dict[str, str]) -> Reply:
         "seed": seed,
         "policy": policy_name,
         "spec_hash": spec_hash(spec),
+        "stay_minutes": spec.stay_minutes,
         "sha256": _digest(result),
         "result": result,
     }
@@ -119,6 +137,7 @@ def _trace(params: dict[str, str]) -> Reply:
         allocator=policy.allocator,
         repositioning=policy.repositioning,
         priority=policy.priority,
+        stay_minutes=spec.stay_minutes,
         trace=True,
     )
     return 200, {
@@ -126,6 +145,7 @@ def _trace(params: dict[str, str]) -> Reply:
         "cell": cell,
         "seed": seed,
         "policy": policy_name,
+        "stay_minutes": spec.stay_minutes,
         "steps": trace_to_list(result),
     }
 
@@ -142,8 +162,8 @@ def _grid_summary() -> Reply:
 _ROUTES = {"/api/scenario": _scenario, "/api/simulate": _simulate, "/api/trace": _trace}
 
 
-def route(target: str) -> Reply:
-    """Answer one request target such as ``/api/scenario?grid=plain&seed=3``."""
+def _dispatch(target: str) -> Reply:
+    """Send a request target to its handler. Errors are left to ``route``."""
     try:
         parts = urlsplit(target)
     except ValueError:
@@ -157,7 +177,14 @@ def route(target: str) -> Reply:
     if any(len(values) != 1 for values in parsed.values()):
         return _error(400, "each parameter may appear only once")
     params = {key: values[0] for key, values in parsed.items()}
+    return handler(params)
+
+
+def route(target: str) -> Reply:
+    """Answer one request target such as ``/api/scenario?grid=plain&seed=3``."""
     try:
-        return handler(params)
+        return _dispatch(target)
     except BadRequest as error:
         return _error(400, str(error))
+    except Exception as error:
+        return _error(500, f"internal error ({type(error).__name__})")
