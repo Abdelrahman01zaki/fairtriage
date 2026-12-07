@@ -458,9 +458,25 @@ function moveStep(by) { trace.at += by; showStep(); }
 
 function say(text) { $("status").textContent = text; }
 
+function readHash() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const pick = (id) => {
+    const value = params.get(id);
+    const known = Array.from($(id).options).some((o) => o.value === value);
+    if (known) $(id).value = value;
+  };
+  pick("grid");
+  fillCells();
+  fillAlloc();
+  ["cell", "alloc", "stay"].forEach(pick);
+  const seed = params.get("seed");
+  if (seed !== null && /^[0-9]{1,6}$/.test(seed)) $("seed").value = seed;
+}
+
 async function run() {
   const grid = $("grid").value, cell = $("cell").value, alloc = $("alloc").value;
   const stay = $("stay").value;
+  const seed = $("seed").value.trim();
   const base = "grid=" + encodeURIComponent(grid) + "&cell=" + encodeURIComponent(cell) +
     "&seed=" + encodeURIComponent($("seed").value.trim()) +
     (stay ? "&stay_minutes=" + encodeURIComponent(stay) : "");
@@ -494,6 +510,8 @@ async function run() {
     setTrace(sc.scenario, tr);
     $("digests").textContent = a.policy + ": " + a.sha256 + "\n" + b.policy + ": " + b.sha256;
     say("");
+    history.replaceState(null, "",
+      "#" + new URLSearchParams({ grid, cell, seed, alloc, stay }));
   } catch (error) {
     say("Request failed: " + error.message);
   }
@@ -508,11 +526,13 @@ async function init() {
   }
   fillCells();
   fillAlloc();
+  readHash();
   heatPick();
   heat();
   $("heat-pick").addEventListener("change", heat);
   $("grid").addEventListener("change", () => { fillCells(); fillAlloc(); });
   $("go").addEventListener("click", run);
+  addEventListener("hashchange", () => { readHash(); run(); });
   $("tr-prev").addEventListener("click", () => moveStep(-1));
   $("tr-next").addEventListener("click", () => moveStep(1));
   run();
