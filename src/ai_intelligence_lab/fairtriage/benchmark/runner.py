@@ -46,6 +46,7 @@ def run_once(
         allocator=policy.allocator,
         repositioning=policy.repositioning,
         priority=policy.priority,
+        stay_minutes=spec.stay_minutes,
     )
     report = fairness_report(scenario.incident, result)
     horizon_report = horizon_fairness(scenario.incident, result, horizon)

@@ -34,6 +34,9 @@ def spec_hash(spec: ScenarioSpec) -> str:
             [category.name, weight] for category, weight in spec.category_weights
         ),
     }
+    # Added only when set, so every hash made before the field existed is kept.
+    if spec.stay_minutes is not None:
+        payload["stay_minutes"] = spec.stay_minutes
     canonical = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

@@ -64,6 +64,7 @@ _CHANGES = {
     "report_window": 21.0,
     "special_hospitals": 2,
     "special_need_share": 0.5,
+    "stay_minutes": 60.0,
     "category_weights": tuple(
         (category, 2.0 if category is TriageCategory.RED else 1.0)
         for category in TriageCategory

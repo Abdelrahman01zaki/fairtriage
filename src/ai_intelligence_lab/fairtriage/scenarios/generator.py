@@ -45,6 +45,8 @@ class ScenarioSpec:
     category_weights: tuple[tuple[TriageCategory, float], ...] = _EQUAL_WEIGHTS
     special_hospitals: int = 0
     special_need_share: float = 0.0
+    # Minutes a bed stays taken after its casualty arrives; None keeps it taken.
+    stay_minutes: float | None = None
 
     def __post_init__(self) -> None:
         for name in ("casualties", "hospitals", "beds_per_hospital", "ambulances"):
@@ -71,6 +73,9 @@ class ScenarioSpec:
             raise ValueError(f"extra_roads must be between 0 and {most}")
         if not math.isfinite(self.report_window) or self.report_window < 0:
             raise ValueError("report_window must be a finite time of zero or more")
+        stay = self.stay_minutes
+        if stay is not None and not 0 < stay < math.inf:
+            raise ValueError("stay_minutes must be a positive, finite number")
 
         weights = tuple(self.category_weights)
         if not weights:
