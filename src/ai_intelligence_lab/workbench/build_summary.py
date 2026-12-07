@@ -1,7 +1,8 @@
 """Build the small summary file the workbench grid view reads.
 
-It re-uses the ``summarize`` functions of the two benchmark grids and adds no
-statistics of its own. The result names the saved run it came from by sha256,
+It re-uses the ``summarize`` functions of the two benchmark grids. The only
+number it adds is, per cell, the mean change in casualties served per category,
+read from the saved records. The result names the saved run it came from by sha256,
 so every number on the page can be traced to a file.
 
     python -m ai_intelligence_lab.workbench.build_summary \
@@ -10,15 +11,22 @@ so every number on the page can be traced to a file.
 
 import argparse
 import json
+import statistics
 import sys
+from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from ai_intelligence_lab.fairtriage.benchmark import grid, grid_specialty
+from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    Metric,
+    paired_differences,
+)
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.stats import PairedSummary
 from ai_intelligence_lab.fairtriage.benchmark.storage import read_records
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 
 NOTE = (
@@ -26,9 +34,15 @@ NOTE = (
     "the metric is defined for both policies, so it can be below the seed count."
 )
 METRIC = "share of red casualties served, first policy minus second policy"
+SHIFT_METRIC = (
+    "mean change in casualties served per category over every seed, first policy "
+    "minus second policy; it sums to 0 when both serve the same number in total"
+)
 
 
-def _cell(name: str, spec: ScenarioSpec, summary: PairedSummary) -> dict[str, Any]:
+def _cell(
+    name: str, spec: ScenarioSpec, summary: PairedSummary, shift: dict[str, Any]
+) -> dict[str, Any]:
     return {
         "cell": name,
         "beds": spec.beds_per_hospital,
@@ -40,7 +54,38 @@ def _cell(name: str, spec: ScenarioSpec, summary: PairedSummary) -> dict[str, An
         "high": summary.high,
         "share_positive": summary.share_positive,
         "share_negative": summary.share_negative,
+        **shift,
     }
+
+
+def _by_cell(records: Sequence[RunRecord]) -> dict[str, list[RunRecord]]:
+    grouped: dict[str, list[RunRecord]] = defaultdict(list)
+    for record in records:
+        grouped[record.spec_name].append(record)
+    return grouped
+
+
+def _served(category: TriageCategory) -> Metric:
+    def count(record: RunRecord) -> float | None:
+        rows = (c for c in record.categories if c.category is category)
+        return float(sum(c.transported for c in rows))
+
+    return count
+
+
+def _shift(
+    records: Sequence[RunRecord], cell: str, first: str, second: str
+) -> dict[str, Any]:
+    """Mean change in casualties served per category, first policy minus second."""
+    shift: dict[str, float] = {}
+    pairs = 0
+    for category in TriageCategory:
+        diffs = paired_differences(records, cell, first, second, _served(category))
+        if not diffs:
+            raise ValueError(f"cell {cell} has no pairs of {first} and {second}")
+        shift[category.name] = statistics.fmean(diffs)
+        pairs = len(diffs)
+    return {"served_shift": shift, "shift_n": pairs}
 
 
 def _source(path: Path, records: Sequence[RunRecord]) -> dict[str, Any]:
@@ -56,13 +101,18 @@ def _plain_block(path: Path, min_pairs: int) -> dict[str, Any]:
     records = read_records(path)
     specs = grid.grid_specs()
     rows = grid.summarize(records, min_pairs=min_pairs)
+    grouped = _by_cell(records)
+    cells: list[dict[str, Any]] = []
+    for r in rows:
+        shift = _shift(grouped[r.cell], r.cell, grid.TRIAGE, grid.FIRST_COME)
+        cells.append(_cell(r.cell, specs[r.cell], r.summary, shift))
     return {
         "source": _source(path, records),
         "comparisons": [
             {
                 "first": grid.TRIAGE,
                 "second": grid.FIRST_COME,
-                "cells": [_cell(r.cell, specs[r.cell], r.summary) for r in rows],
+                "cells": cells,
             }
         ],
     }
@@ -72,6 +122,7 @@ def _specialty_block(path: Path, min_pairs: int) -> dict[str, Any]:
     records = read_records(path)
     specs = grid_specialty.grid_specs()
     rows = grid_specialty.summarize(records, min_pairs=min_pairs)
+    grouped = _by_cell(records)
     return {
         "source": _source(path, records),
         "comparisons": [
@@ -79,7 +130,12 @@ def _specialty_block(path: Path, min_pairs: int) -> dict[str, Any]:
                 "first": first,
                 "second": second,
                 "cells": [
-                    _cell(r.cell, specs[r.cell], r.summary)
+                    _cell(
+                        r.cell,
+                        specs[r.cell],
+                        r.summary,
+                        _shift(grouped[r.cell], r.cell, first, second),
+                    )
                     for r in rows
                     if r.first == first and r.second == second
                 ],
@@ -96,6 +152,7 @@ def build_summary(
     return {
         "note": NOTE,
         "metric": METRIC,
+        "shift_metric": SHIFT_METRIC,
         "min_pairs": min_pairs,
         "grids": {
             "plain": _plain_block(plain, min_pairs),

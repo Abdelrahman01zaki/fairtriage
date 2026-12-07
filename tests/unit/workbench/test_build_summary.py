@@ -4,7 +4,11 @@ from pathlib import Path
 import pytest
 
 from ai_intelligence_lab.fairtriage.benchmark import grid, grid_specialty
-from ai_intelligence_lab.fairtriage.benchmark.storage import write_records
+from ai_intelligence_lab.fairtriage.benchmark.storage import (
+    read_records,
+    write_records,
+)
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.workbench.build_summary import build_summary, main
 
 SEEDS = 8
@@ -78,3 +82,47 @@ def test_main_writes_the_file_and_refuses_to_overwrite_it(saved, tmp_path: Path)
     assert main(args) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["min_pairs"] == 1
     assert main(args) == 1
+
+
+def test_every_plain_cell_carries_a_served_shift_that_sums_to_zero(saved):
+    plain, specialty = saved
+
+    data = build_summary(plain, specialty, min_pairs=1)
+
+    cells = data["grids"]["plain"]["comparisons"][0]["cells"]
+    for cell in cells:
+        assert cell["shift_n"] == SEEDS, cell["cell"]
+        assert set(cell["served_shift"]) == {c.name for c in TriageCategory}
+        assert sum(cell["served_shift"].values()) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_served_shift_matches_a_direct_count(saved):
+    plain, specialty = saved
+    records = [r for r in read_records(plain) if r.spec_name == "b1_a2_w0"]
+
+    def red(policy):
+        return sum(
+            item.transported
+            for r in records
+            if r.policy_name == policy
+            for item in r.categories
+            if item.category is TriageCategory.RED
+        )
+
+    data = build_summary(plain, specialty, min_pairs=1)
+
+    cells = data["grids"]["plain"]["comparisons"][0]["cells"]
+    cell = next(c for c in cells if c["cell"] == "b1_a2_w0")
+    expected = (red(grid.TRIAGE) - red(grid.FIRST_COME)) / SEEDS
+    assert cell["served_shift"]["RED"] == pytest.approx(expected)
+
+
+def test_every_specialty_cell_carries_a_served_shift(saved):
+    plain, specialty = saved
+
+    data = build_summary(plain, specialty, min_pairs=1)
+
+    for comparison in data["grids"]["specialty"]["comparisons"]:
+        for cell in comparison["cells"]:
+            assert cell["shift_n"] == SEEDS, cell["cell"]
+            assert set(cell["served_shift"]) == {c.name for c in TriageCategory}
