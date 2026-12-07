@@ -110,6 +110,7 @@ reasoning.</p>
 <p class="small">sha256 of each simulation reply (sorted keys). The same request must give
 the same value.</p>
 <p id="digests"></p>
+<p id="raw" class="small"></p>
 
 <script>
 "use strict";
@@ -473,6 +474,24 @@ function readHash() {
   if (seed !== null && /^[0-9]{1,6}$/.test(seed)) $("seed").value = seed;
 }
 
+function rawLinks(base, alloc) {
+  const wanted = [
+    ["scenario", "/api/scenario?" + base],
+    [alloc, "/api/simulate?" + base + "&policy=" + alloc],
+    [alloc + "_fifo", "/api/simulate?" + base + "&policy=" + alloc + "_fifo"],
+    ["trace", "/api/trace?" + base + "&policy=" + alloc],
+  ];
+  const links = wanted.flatMap(([name, href]) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = name;
+    link.target = "_blank";
+    link.rel = "noopener";
+    return [link, " "];
+  });
+  $("raw").replaceChildren("Open the raw JSON: ", ...links);
+}
+
 async function run() {
   const grid = $("grid").value, cell = $("cell").value, alloc = $("alloc").value;
   const stay = $("stay").value;
@@ -508,6 +527,7 @@ async function run() {
     counts(sc.scenario, a.result, b.result);
     compare(sc.scenario, alloc === "greedy" ? a : alt, alloc === "optimal" ? a : alt);
     setTrace(sc.scenario, tr);
+    rawLinks(base, alloc);
     $("digests").textContent = a.policy + ": " + a.sha256 + "\n" + b.policy + ": " + b.sha256;
     say("");
     history.replaceState(null, "",
