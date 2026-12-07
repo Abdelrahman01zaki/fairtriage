@@ -80,8 +80,8 @@ This document maps FairTriage's target six-layer architecture onto the current r
   - `build_summary.py`: builds `data/grid_summary.json` from two saved grid runs and names each run by sha256.
   - `static/index.html`: the single page, with no build step and no external library.
 - **Known Limitations & Planned:**
-  - The API does not take `stay_minutes`.
-  - Nothing checks that an installed wheel contains `static/` and `data/`; `pyproject.toml` has no `package-data`.
+  - The API takes an optional `stay_minutes` from a fixed list (30, 60, 120 or 240); the page does not offer it yet.
+  - `pyproject.toml` declares `static/index.html` and `data/grid_summary.json` as package data and a test checks the declaration; a wheel built that way contained both (checked once by hand).
   - No route serves Pareto analysis, Lorenz curves or counterfactual inspection.
   - Other entry points: the benchmark CLIs (`grid.py`, `grid_specialty.py`) and the scripts in `examples/`.
 

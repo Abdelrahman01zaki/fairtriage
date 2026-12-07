@@ -200,8 +200,10 @@ python -m ai_intelligence_lab.workbench.server   # http://127.0.0.1:8000/
 - `mypy --strict` covers `src` only, not tests or examples.
 - Without a time-dependent harm model the results show how waiting moves
   between categories, not patient outcomes (ADR 0003 and ADR 0009).
-- The workbench API does not take `stay_minutes`, and nothing checks that an
-  installed wheel contains `static/` and `data/`; run it from a clone.
+- The workbench API takes an optional `stay_minutes` (30, 60, 120 or 240), but
+  the page does not offer it yet. A wheel built from the repository
+  contained `static/` and `data/` (checked once by hand); a test checks that
+  `pyproject.toml` declares them as package data.
 - No real incident data, no review by medical experts and no peer review.
 
 ## Benchmark
