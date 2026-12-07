@@ -6,43 +6,295 @@
 <title>FairTriage workbench</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
-  .notice { border: 1px solid currentColor; padding: .5rem .75rem; }
-  button { margin: .25rem .25rem .25rem 0; padding: .4rem .8rem; }
-  pre { overflow: auto; max-height: 32rem; padding: .75rem; border: 1px solid; }
+  body { max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.5; }
+  .notice { border: 1px solid currentColor; padding: .5rem .75rem; margin: .5rem 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: .85rem; }
+  select, input, button { padding: .35rem .5rem; font-size: .95rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .25rem; }
+  svg { width: 100%; height: auto; display: block; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid; padding: .25rem .6rem; text-align: right; }
+  .small { font-size: .85rem; opacity: .85; }
+  #digests { overflow-wrap: anywhere; white-space: pre-wrap; font-family: monospace; font-size: .8rem; }
 </style>
 </head>
 <body>
 <h1>FairTriage workbench</h1>
-<p class="notice">Illustrative simulated data, not a real incident. This is a
-simulation tool, not a medical device and not clinical evidence.</p>
+<p class="notice">Illustrative simulated data, not a real incident.</p>
+<p class="notice">This is a simulation tool, not a medical device and not clinical evidence.</p>
 <p class="notice" dir="rtl" lang="ar">بيانات محاكاة توضيحية، مش حادث حقيقي.</p>
-<p>Wiring check: each button asks the local server and shows the raw reply.</p>
-<div>
-  <button data-url="/api/grid">Grid summary</button>
-  <button data-url="/api/scenario?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131">
-    Scenario, seed 131</button>
-  <button data-url="/api/simulate?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131&amp;policy=greedy">
-    Simulate: greedy</button>
-  <button data-url="/api/simulate?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131&amp;policy=optimal">
-    Simulate: optimal</button>
+
+<div class="controls">
+  <label>Grid <select id="grid">
+    <option value="specialty">specialty (one special hospital)</option>
+    <option value="plain">plain (no specialty need)</option>
+  </select></label>
+  <label>Cell <select id="cell"></select></label>
+  <label>Seed <input id="seed" type="number" min="0" max="999999" value="131"></label>
+  <label>Allocator <select id="alloc"></select></label>
+  <button id="go" type="button">Run</button>
 </div>
-<pre id="out">Pick a button.</pre>
+<p id="status" class="small" role="status"></p>
+<p id="info" class="small"></p>
+
+<h2>Road map of this scenario</h2>
+<div id="map"></div>
+<p class="small">Squares are hospitals, triangles are ambulance bases, the ring is the
+incident. Roads are drawn between junctions; labels are read from the scenario.</p>
+
+<h2>Dispatch timeline, same incident, two orders</h2>
+<p class="small">Each bar is one casualty. The pale part is the ambulance driving to the
+casualty; the solid part is carrying the casualty to a hospital. Both charts share one
+time scale (minutes).</p>
+<div id="tl-triage"></div>
+<div id="tl-fifo"></div>
+
+<h2>Waiting time of each casualty</h2>
+<p class="small">Wait is the minutes from the report until an ambulance reaches the casualty.
+Filled dot: triage order. Hollow dot: first-come-first-served. A cross means the casualty
+was never served under that order. When only one dot shows, both orders gave the same wait.</p>
+<div id="waits"></div>
+
+<h2>Casualties served, counted from the replies</h2>
+<table id="counts"></table>
+
+<h2>Reproducibility</h2>
+<p class="small">sha256 of each simulation reply (sorted keys). The same request must give
+the same value.</p>
+<p id="digests"></p>
+
 <script>
-const out = document.getElementById("out");
-async function show(url) {
-  out.textContent = "Loading...";
-  try {
-    const reply = await fetch(url);
-    const data = await reply.json();
-    out.textContent = reply.status + "\n" + JSON.stringify(data, null, 2);
-  } catch (error) {
-    out.textContent = "Request failed: " + error;
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const ORDER = ["RED", "YELLOW", "GREEN", "BLACK"];
+const COLOR = { RED: "#d62728", YELLOW: "#e6b800", GREEN: "#2ca02c", BLACK: "#8a8a8a" };
+let summary = null;
+
+const $ = (id) => document.getElementById(id);
+
+function svg(tag, attrs, parent, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const key in attrs) node.setAttribute(key, String(attrs[key]));
+  if (text !== undefined) node.textContent = text;
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+async function get(url) {
+  const reply = await fetch(url);
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error || String(reply.status));
+  return data;
+}
+
+function option(select, value, text) {
+  const node = document.createElement("option");
+  node.value = value;
+  node.textContent = text;
+  select.appendChild(node);
+}
+
+function cellsOf(grid) {
+  return summary.grids[grid].comparisons[0].cells;
+}
+
+function fillCells() {
+  const select = $("cell");
+  select.replaceChildren();
+  cellsOf($("grid").value).forEach((c) => option(select, c.cell, c.cell));
+  if (cellsOf($("grid").value).some((c) => c.cell === "b3_a2_w240")) {
+    select.value = "b3_a2_w240";
   }
 }
-document.querySelectorAll("button[data-url]").forEach((button) => {
-  button.addEventListener("click", () => show(button.dataset.url));
-});
+
+function fillAlloc() {
+  const select = $("alloc");
+  select.replaceChildren();
+  option(select, "greedy", "greedy");
+  if ($("grid").value === "specialty") option(select, "optimal", "optimal");
+}
+
+function tag(s, px, py, W, text) {
+  const left = px > W * 0.6;
+  svg("text", { x: left ? px - 10 : px + 10, y: py + 4, "font-size": 10, "text-anchor": left ? "end" : "start", fill: "currentColor" }, s, text);
+}
+
+function drawMap(scenario) {
+  const box = $("map");
+  box.replaceChildren();
+  const W = 640, H = 340, P = 34;
+  const xs = scenario.junctions.map((j) => j.x);
+  const ys = scenario.junctions.map((j) => j.y);
+  const minX = Math.min(...xs), minY = Math.min(...ys);
+  const spanX = Math.max(...xs) - minX || 1;
+  const spanY = Math.max(...ys) - minY || 1;
+  const pos = {};
+  scenario.junctions.forEach((j) => {
+    pos[j.id] = [P + ((j.x - minX) / spanX) * (W - 2 * P), P + ((j.y - minY) / spanY) * (H - 2 * P)];
+  });
+  const s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "road map" }, box);
+  scenario.roads.forEach((r) => {
+    if (!pos[r.source] || !pos[r.target]) return;
+    svg("line", {
+      x1: pos[r.source][0], y1: pos[r.source][1], x2: pos[r.target][0], y2: pos[r.target][1],
+      stroke: "currentColor", "stroke-opacity": 0.35,
+    }, s);
+  });
+  scenario.junctions.forEach((j) => {
+    svg("circle", { cx: pos[j.id][0], cy: pos[j.id][1], r: 3, fill: "currentColor" }, s);
+    svg("text", { x: pos[j.id][0] + 4, y: pos[j.id][1] + 12, "font-size": 8, fill: "currentColor", "fill-opacity": 0.6 }, s, j.id);
+  });
+  const used = {};
+  const slot = (id) => { used[id] = (used[id] || 0) + 1; return used[id] - 1; };
+  scenario.hospitals.forEach((h) => {
+    if (!pos[h.location]) return;
+    const k = slot(h.location), px = pos[h.location][0], py = pos[h.location][1] - 14 - 14 * k;
+    svg("rect", { x: px - 6, y: py - 6, width: 12, height: 12, fill: "#1f77b4" }, s);
+    const extra = h.specialties.length ? " + " + h.specialties.join(",") : "";
+    tag(s, px, py, W, h.id + " (" + h.beds + " beds" + extra + ")");
+  });
+  scenario.ambulances.forEach((a) => {
+    if (!pos[a.base]) return;
+    const k = slot(a.base), px = pos[a.base][0], py = pos[a.base][1] - 14 - 14 * k;
+    svg("polygon", { points: (px - 6) + "," + (py + 6) + " " + (px + 6) + "," + (py + 6) + " " + px + "," + (py - 6), fill: "#9467bd" }, s);
+    tag(s, px, py, W, a.id + " base");
+  });
+  const where = scenario.incident.location;
+  if (pos[where]) {
+    const k = slot(where), px = pos[where][0], py = pos[where][1] - 14 - 14 * k;
+    svg("circle", { cx: px, cy: py, r: 7, fill: "none", stroke: "#d62728", "stroke-width": 2 }, s);
+    tag(s, px, py, W, "incident " + scenario.incident.id);
+  }
+}
+
+function ticks(s, x, tmax, y1, y2, ylabel) {
+  for (let i = 0; i <= 4; i++) {
+    const t = (tmax * i) / 4;
+    svg("line", { x1: x(t), x2: x(t), y1: y1, y2: y2, stroke: "currentColor", "stroke-opacity": 0.15 }, s);
+    svg("text", { x: x(t), y: ylabel, "font-size": 9, "text-anchor": "middle", fill: "currentColor" }, s, String(Math.round(t)));
+  }
+}
+
+function timeline(box, scenario, result, tmax, title) {
+  box.replaceChildren();
+  const rows = scenario.ambulances;
+  const W = 640, L = 44, R = 12, RH = 34, T = 24, H = T + rows.length * RH + 26;
+  const s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": title }, box);
+  const x = (t) => L + (t / tmax) * (W - L - R);
+  svg("text", { x: L, y: 13, "font-size": 11, "font-weight": "bold", fill: "currentColor" }, s, title);
+  ticks(s, x, tmax, T, H - 22, H - 10);
+  svg("text", { x: W - R, y: H - 1, "font-size": 9, "text-anchor": "end", fill: "currentColor" }, s, "minutes");
+  rows.forEach((a, i) => {
+    const y = T + i * RH;
+    svg("text", { x: 4, y: y + 21, "font-size": 10, fill: "currentColor" }, s, a.id);
+    result.transports.filter((t) => t.ambulance_id === a.id).forEach((t) => {
+      const c = COLOR[t.category];
+      svg("rect", { x: x(t.dispatched_at), y: y + 12, width: Math.max(1, x(t.picked_up_at) - x(t.dispatched_at)), height: 12, fill: c, "fill-opacity": 0.3, stroke: c }, s);
+      svg("rect", { x: x(t.picked_up_at), y: y + 12, width: Math.max(1, x(t.delivered_at) - x(t.picked_up_at)), height: 12, fill: c }, s);
+      svg("text", { x: x(t.picked_up_at), y: y + 9, "font-size": 9, fill: "currentColor" }, s, t.casualty_id);
+    });
+  });
+}
+
+function waits(box, scenario, ra, rb) {
+  box.replaceChildren();
+  const list = scenario.casualties.slice().sort((p, q) =>
+    ORDER.indexOf(p.category) - ORDER.indexOf(q.category) ||
+    p.id.localeCompare(q.id, undefined, { numeric: true }));
+  const byA = new Map(ra.transports.map((t) => [t.casualty_id, t]));
+  const byB = new Map(rb.transports.map((t) => [t.casualty_id, t]));
+  const all = ra.transports.concat(rb.transports);
+  const wmax = Math.max(1, ...all.map((t) => t.waited));
+  const W = 640, L = 64, RIGHT = 130, RH = 20, T = 34, H = T + list.length * RH + 26;
+  const s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "waiting time per casualty" }, box);
+  const x = (w) => L + (w / wmax) * (W - L - RIGHT);
+  ticks(s, x, wmax, T - 6, H - 22, H - 10);
+  svg("text", { x: L, y: H - 1, "font-size": 9, fill: "currentColor" }, s, "minutes waited");
+  svg("text", { x: W - 72, y: 10, "font-size": 9, "text-anchor": "middle", fill: "currentColor" }, s, "not served");
+  svg("text", { x: W - 100, y: 24, "font-size": 9, "text-anchor": "middle", fill: "currentColor" }, s, "triage");
+  svg("text", { x: W - 45, y: 24, "font-size": 9, "text-anchor": "middle", fill: "currentColor" }, s, "FIFO");
+  list.forEach((c, i) => {
+    const y = T + i * RH + RH / 2, color = COLOR[c.category];
+    svg("circle", { cx: 8, cy: y, r: 4, fill: color }, s);
+    svg("text", { x: 18, y: y + 3, "font-size": 10, fill: "currentColor" }, s, c.id + " " + c.category.toLowerCase());
+    const a = byA.get(c.id), b = byB.get(c.id);
+    if (a && b) {
+      svg("line", { x1: x(a.waited), x2: x(b.waited), y1: y, y2: y, stroke: color, "stroke-opacity": 0.6 }, s);
+    }
+    if (a) svg("circle", { cx: x(a.waited), cy: y, r: 5, fill: color }, s);
+    else svg("text", { x: W - 100, y: y + 4, "font-size": 12, "text-anchor": "middle", fill: "currentColor" }, s, "\u2715");
+    if (b) svg("circle", { cx: x(b.waited), cy: y, r: 4.5, fill: "none", stroke: color, "stroke-width": 2 }, s);
+    else svg("text", { x: W - 45, y: y + 4, "font-size": 12, "text-anchor": "middle", fill: "currentColor" }, s, "\u2715");
+  });
+}
+
+function counts(scenario, ra, rb) {
+  const table = $("counts");
+  table.replaceChildren();
+  const head = table.insertRow();
+  ["category", "casualties", "served, triage order", "served, first-come"].forEach((h) => {
+    const cell = document.createElement("th");
+    cell.textContent = h;
+    head.appendChild(cell);
+  });
+  ORDER.forEach((category) => {
+    const row = table.insertRow();
+    [
+      category.toLowerCase(),
+      scenario.casualties.filter((c) => c.category === category).length,
+      ra.transports.filter((t) => t.category === category).length,
+      rb.transports.filter((t) => t.category === category).length,
+    ].forEach((value) => { row.insertCell().textContent = String(value); });
+  });
+}
+
+function say(text) { $("status").textContent = text; }
+
+async function run() {
+  const grid = $("grid").value, cell = $("cell").value, alloc = $("alloc").value;
+  const base = "grid=" + encodeURIComponent(grid) + "&cell=" + encodeURIComponent(cell) +
+    "&seed=" + encodeURIComponent($("seed").value.trim());
+  say("Loading...");
+  try {
+    const [sc, a, b] = await Promise.all([
+      get("/api/scenario?" + base),
+      get("/api/simulate?" + base + "&policy=" + alloc),
+      get("/api/simulate?" + base + "&policy=" + alloc + "_fifo"),
+    ]);
+    const meta = cellsOf(grid).find((c) => c.cell === cell);
+    $("info").textContent = meta
+      ? cell + ": " + meta.beds + " beds per hospital, " + meta.ambulances + " ambulances, reports spread over " + meta.window + " minutes"
+      : cell;
+    const delivered = a.result.transports.concat(b.result.transports).map((t) => t.delivered_at);
+    const tmax = Math.max(1, ...delivered);
+    drawMap(sc.scenario);
+    timeline($("tl-triage"), sc.scenario, a.result, tmax, "Triage order (" + alloc + ")");
+    timeline($("tl-fifo"), sc.scenario, b.result, tmax, "First-come-first-served (" + alloc + ")");
+    waits($("waits"), sc.scenario, a.result, b.result);
+    counts(sc.scenario, a.result, b.result);
+    $("digests").textContent = a.policy + ": " + a.sha256 + "\n" + b.policy + ": " + b.sha256;
+    say("");
+  } catch (error) {
+    say("Request failed: " + error.message);
+  }
+}
+
+async function init() {
+  try {
+    summary = await get("/api/grid");
+  } catch (error) {
+    say("Could not load the grid summary: " + error.message);
+    return;
+  }
+  fillCells();
+  fillAlloc();
+  $("grid").addEventListener("change", () => { fillCells(); fillAlloc(); });
+  $("go").addEventListener("click", run);
+  run();
+}
+
+init();
 </script>
 </body>
 </html>
