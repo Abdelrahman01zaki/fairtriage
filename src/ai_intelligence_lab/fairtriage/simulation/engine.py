@@ -12,7 +12,7 @@ casualty that never gets a place is listed as unserved when the run ends.
 """
 
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
-from ai_intelligence_lab.allocation.model import Allocator, Placement
+from ai_intelligence_lab.allocation.model import Allocation, Allocator, Placement
 from ai_intelligence_lab.allocation.validation import validate_allocation
 from ai_intelligence_lab.fairtriage.dispatch.dispatcher import Dispatch, arrival_options
 from ai_intelligence_lab.fairtriage.dispatch.routing import find_route
@@ -36,6 +36,7 @@ from ai_intelligence_lab.fairtriage.simulation.scenario import (
     Transport,
 )
 from ai_intelligence_lab.fairtriage.simulation.state import WorldState
+from ai_intelligence_lab.fairtriage.simulation.trace import DecisionStep
 from ai_intelligence_lab.fairtriage.transport.priority import PriorityRule, by_urgency
 from ai_intelligence_lab.fairtriage.transport.problem import (
     build_transport_problem,
@@ -49,12 +50,15 @@ def simulate(
     allocator: Allocator = greedy_allocate,
     repositioning: Repositioning = return_to_base,
     priority: PriorityRule = by_urgency,
+    trace: bool = False,
 ) -> SimulationResult:
     """Run the scenario to the end and return everything that happened.
 
     ``priority`` decides who is served first; the default is START urgency.
+    With ``trace`` the result also lists what the loop knew and what the
+    allocator answered at every dispatch. It changes nothing else.
     """
-    return _Run(scenario, allocator, repositioning, priority).execute()
+    return _Run(scenario, allocator, repositioning, priority, trace).execute()
 
 
 class _Run:
@@ -64,11 +68,14 @@ class _Run:
         allocator: Allocator,
         repositioning: Repositioning,
         priority: PriorityRule,
+        trace: bool,
     ) -> None:
         self._scenario = scenario
         self._allocator = allocator
         self._repositioning = repositioning
         self._priority = priority
+        self._tracing = trace
+        self._steps: list[DecisionStep] = []
         self._hospitals = {item.id: item for item in scenario.hospitals}
         self._queue: EventQueue[SimulationEvent] = EventQueue()
         self._state = WorldState.start(scenario.ambulances, scenario.hospitals)
@@ -93,7 +100,11 @@ class _Run:
         unserved = tuple(casualty.id for casualty in left)
 
         return SimulationResult(
-            tuple(self._transports), unserved, self._state, self._queue.now
+            tuple(self._transports),
+            unserved,
+            self._state,
+            self._queue.now,
+            tuple(self._steps),
         )
 
     def _apply(self, event: SimulationEvent, now: float) -> None:
@@ -125,11 +136,18 @@ class _Run:
             plan = self._plan(now)
             if plan is None:
                 return
-            casualty, dispatch, placement = plan
+            casualty, dispatch, placement, step = plan
             self._send(casualty, dispatch, placement, now)
+            if step is not None:
+                self._steps.append(step)
 
-    def _plan(self, now: float) -> tuple[Casualty, Dispatch, Placement] | None:
-        """The next casualty to send, with its ambulance and hospital, if any."""
+    def _plan(
+        self, now: float
+    ) -> tuple[Casualty, Dispatch, Placement, DecisionStep | None] | None:
+        """The next casualty to send, with its ambulance and hospital, if any.
+
+        The fourth item is the decision step, filled only when tracing.
+        """
         scenario = self._scenario
         free = self._state.available_ambulances(now)
         options = arrival_options(scenario.network, free, scenario.incident.location)
@@ -155,8 +173,40 @@ class _Run:
         for casualty in waiting:
             placement = allocation.placement_of(casualty.id)
             if placement is not None:
-                return casualty, options[0], placement
+                step: DecisionStep | None = None
+                if self._tracing:
+                    step = self._step(
+                        now, casualty, options[0], placement, waiting, allocation
+                    )
+                return casualty, options[0], placement, step
         return None
+
+    def _step(
+        self,
+        now: float,
+        casualty: Casualty,
+        dispatch: Dispatch,
+        placement: Placement,
+        waiting: tuple[Casualty, ...],
+        allocation: Allocation,
+    ) -> DecisionStep:
+        return DecisionStep(
+            time=now,
+            casualty_id=casualty.id,
+            ambulance_id=dispatch.ambulance.id,
+            hospital_id=placement.resource_id,
+            waiting=tuple(item.id for item in waiting),
+            free_beds=tuple(
+                (item.id, self._state.free_beds(item.id))
+                for item in self._state.hospitals
+            ),
+            planned=tuple(
+                (item.demand_id, item.resource_id) for item in allocation.placements
+            ),
+            unplaced=tuple(
+                (item.demand_id, item.reason) for item in allocation.unplaced
+            ),
+        )
 
     def _send(
         self, casualty: Casualty, dispatch: Dispatch, placement: Placement, now: float

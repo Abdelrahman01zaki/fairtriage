@@ -15,6 +15,7 @@ from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
 from ai_intelligence_lab.fairtriage.domain.incident import Incident
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.simulation.state import WorldState
+from ai_intelligence_lab.fairtriage.simulation.trace import DecisionStep
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,12 +97,17 @@ class Transport:
 
 @dataclass(frozen=True, slots=True)
 class SimulationResult:
-    """Every transport in the order it was sent, who was never served, the end."""
+    """Every transport in the order it was sent, who was never served, the end.
+
+    ``trace`` holds one step per transport when the run was asked to record its
+    decisions, and is empty otherwise.
+    """
 
     transports: tuple[Transport, ...]
     unserved: tuple[str, ...]
     final_state: WorldState
     end_time: float
+    trace: tuple[DecisionStep, ...] = ()
 
     def __post_init__(self) -> None:
         transports = tuple(self.transports)
@@ -111,6 +117,7 @@ class SimulationResult:
             raise ValueError("a casualty appears more than once in the result")
         object.__setattr__(self, "transports", transports)
         object.__setattr__(self, "unserved", unserved)
+        object.__setattr__(self, "trace", tuple(self.trace))
 
     def transport_of(self, casualty_id: str) -> Transport | None:
         for item in self.transports:
