@@ -90,7 +90,7 @@ so the Bed stay setting does not change it.</p>
 <p class="small">Both allocators on the same scenario, in triage order. Rows that differ
 are in bold and marked "yes".</p>
 <table id="cmp-rows"></table>
-<p class="small">Beds used by each allocator:</p>
+<p class="small">Casualties sent to each hospital by each allocator. With a bed stay a bed can be used again, so the count can be above the number of beds.</p>
 <table id="cmp-beds"></table>
 <p id="cmp-facts"></p>
 <p class="small">The decision steps below show what the loop knew and what the
@@ -395,7 +395,7 @@ function compare(scenario, g, o) {
   const beds = $("cmp-beds");
   beds.replaceChildren();
   const bedHead = beds.insertRow();
-  ["hospital", "beds", "specialty", "used, greedy", "used, optimal"].forEach((h) => {
+  ["hospital", "beds", "specialty", "sent, greedy", "sent, optimal"].forEach((h) => {
     const cell = document.createElement("th");
     cell.textContent = h;
     bedHead.appendChild(cell);
