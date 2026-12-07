@@ -16,6 +16,7 @@
   table { border-collapse: collapse; }
   th, td { border: 1px solid; padding: .25rem .6rem; text-align: right; }
   .small { font-size: .85rem; opacity: .85; }
+  tr.diff td { font-weight: bold; }
   #digests { overflow-wrap: anywhere; white-space: pre-wrap; font-family: monospace; font-size: .8rem; }
 </style>
 </head>
@@ -58,6 +59,19 @@ was never served under that order. When only one dot shows, both orders gave the
 
 <h2>Casualties served, counted from the replies</h2>
 <table id="counts"></table>
+
+<section id="compare" hidden>
+<h2>Greedy and optimal, casualty by casualty</h2>
+<p class="small">Both allocators on the same scenario, in triage order. Rows that differ
+are in bold and marked "yes".</p>
+<table id="cmp-rows"></table>
+<p class="small">Beds used by each allocator:</p>
+<table id="cmp-beds"></table>
+<p id="cmp-facts"></p>
+<p class="small">The engine does not record why it chose a hospital, so nothing on this
+page explains the difference. Read the rows above and treat any explanation as a
+hypothesis to test, not a result.</p>
+</section>
 
 <h2>Reproducibility</h2>
 <p class="small">sha256 of each simulation reply (sorted keys). The same request must give
@@ -249,6 +263,61 @@ function counts(scenario, ra, rb) {
   });
 }
 
+function compare(scenario, g, o) {
+  const box = $("compare");
+  if (!g || !o) { box.hidden = true; return; }
+  box.hidden = false;
+  const hg = new Map(g.result.transports.map((t) => [t.casualty_id, t.hospital_id]));
+  const ho = new Map(o.result.transports.map((t) => [t.casualty_id, t.hospital_id]));
+  const list = scenario.casualties.slice().sort((p, q) =>
+    ORDER.indexOf(p.category) - ORDER.indexOf(q.category) ||
+    p.id.localeCompare(q.id, undefined, { numeric: true }));
+  const rows = $("cmp-rows");
+  rows.replaceChildren();
+  const head = rows.insertRow();
+  ["casualty", "category", "reported at (min)", "needs", "greedy", "optimal", "differs"].forEach((h) => {
+    const cell = document.createElement("th");
+    cell.textContent = h;
+    head.appendChild(cell);
+  });
+  const onlyG = [], onlyO = [];
+  list.forEach((c) => {
+    const a = hg.get(c.id), b = ho.get(c.id);
+    const differs = a !== b;
+    if (a && !b) onlyG.push(c);
+    if (!a && b) onlyO.push(c);
+    const row = rows.insertRow();
+    if (differs) row.className = "diff";
+    [c.id, c.category.toLowerCase(), c.reported_at.toFixed(1),
+      c.needs.length ? c.needs.join(", ") : "-",
+      a || "not served", b || "not served", differs ? "yes" : ""].forEach((v) => {
+      row.insertCell().textContent = String(v);
+    });
+  });
+  const beds = $("cmp-beds");
+  beds.replaceChildren();
+  const bedHead = beds.insertRow();
+  ["hospital", "beds", "specialty", "used, greedy", "used, optimal"].forEach((h) => {
+    const cell = document.createElement("th");
+    cell.textContent = h;
+    bedHead.appendChild(cell);
+  });
+  const used = (m, id) => Array.from(m.values()).filter((x) => x === id).length;
+  scenario.hospitals.forEach((h) => {
+    const row = beds.insertRow();
+    [h.id, h.beds, h.specialties.length ? h.specialties.join(", ") : "-",
+      used(hg, h.id), used(ho, h.id)].forEach((v) => {
+      row.insertCell().textContent = String(v);
+    });
+  });
+  const names = (list2) => list2.length
+    ? list2.map((c) => c.id + " (" + c.category.toLowerCase() +
+        (c.needs.length ? ", needs " + c.needs.join("/") : "") + ")").join(", ")
+    : "none";
+  $("cmp-facts").textContent = "Served only under greedy: " + names(onlyG) +
+    ". Served only under optimal: " + names(onlyO) + ".";
+}
+
 function say(text) { $("status").textContent = text; }
 
 async function run() {
@@ -257,10 +326,14 @@ async function run() {
     "&seed=" + encodeURIComponent($("seed").value.trim());
   say("Loading...");
   try {
-    const [sc, a, b] = await Promise.all([
+    const other = alloc === "greedy" ? "optimal" : "greedy";
+    const [sc, a, b, alt] = await Promise.all([
       get("/api/scenario?" + base),
       get("/api/simulate?" + base + "&policy=" + alloc),
       get("/api/simulate?" + base + "&policy=" + alloc + "_fifo"),
+      grid === "specialty"
+        ? get("/api/simulate?" + base + "&policy=" + other)
+        : Promise.resolve(null),
     ]);
     const meta = cellsOf(grid).find((c) => c.cell === cell);
     $("info").textContent = meta
@@ -273,6 +346,7 @@ async function run() {
     timeline($("tl-fifo"), sc.scenario, b.result, tmax, "First-come-first-served (" + alloc + ")");
     waits($("waits"), sc.scenario, a.result, b.result);
     counts(sc.scenario, a.result, b.result);
+    compare(sc.scenario, alloc === "greedy" ? a : alt, alloc === "optimal" ? a : alt);
     $("digests").textContent = a.policy + ": " + a.sha256 + "\n" + b.policy + ": " + b.sha256;
     say("");
   } catch (error) {
