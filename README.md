@@ -1,5 +1,7 @@
 # FairTriage
 
+[![CI](https://github.com/Abdelrahman01zaki/fairtriage/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdelrahman01zaki/fairtriage/actions/workflows/ci.yml)
+
 A simulation and evaluation lab for patient-distribution policies in
 mass-casualty incidents (MCI): START triage, ambulance dispatch, hospital
 allocation and fairness measurement. The goal is to compare different policies
@@ -203,16 +205,19 @@ Each cell is a map of where an effect appears, not a separate test. The
 limits and the sha256 of both outputs are in `docs/adr/0003` and
 `docs/adr/0004`.
 
-## Roadmap
+## Documentation & Roadmap
 
-1. Seeded scenario generator and benchmark harness: done (see Benchmark).
-   Still open: a time-dependent harm model, and a generator that links a
-   casualty's category to its report time.
-2. Configurable multi-objective trade-offs and comparison with published
-   policies.
-3. Dynamic replanning (road closures) and multi-incident coordination.
-4. Command-line tool, then renaming the package from `ai_intelligence_lab`
-   to `fairtriage`, then an API and a dashboard.
+Authoritative project direction, research methodology, and system architecture
+live in `docs/`:
+
+- [Project Vision & Charter](docs/PROJECT_VISION.md) — product identity,
+  engineering principles, and the official phased roadmap (`Phase 0` to `Phase 6`).
+- [Research Plan](docs/RESEARCH_PLAN.md) — research questions, equity definitions,
+  hypotheses, evaluation standards, and literature backlog.
+- [System Architecture](docs/ARCHITECTURE.md) — target layers mapped to current
+  modules (`Implemented`, `Partially Implemented`, and `Planned`) and dependency rules.
+- [Architecture Decision Records](docs/adr/) — point-in-time technical decisions,
+  measured limits, and benchmark SHA-256 records (`0001`–`0006`).
 
 ## License
 
