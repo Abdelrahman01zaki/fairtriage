@@ -52,3 +52,10 @@ def test_the_server_sends_the_table_as_a_download():
         server.server_close()
 
     assert disposition.startswith("attachment; filename=")
+
+
+def test_the_excel_variant_only_adds_a_separator_hint():
+    _, _, plain, _ = export_csv("/api/export.csv?" + QUERY)
+    _, _, excel, _ = export_csv("/api/export.csv?" + QUERY + "&excel=1")
+
+    assert excel == b"sep=,\n" + plain

@@ -40,6 +40,8 @@ def export_csv(target: str) -> Download:
 
     sent = {item["casualty_id"]: item for item in run["result"]["transports"]}
     out = io.StringIO()
+    if "excel=1" in query.split("&"):
+        out.write("sep=,\n")
     table = csv.writer(out, lineterminator="\n")
     table.writerow(COLUMNS)
     for casualty in scene["scenario"]["casualties"]:

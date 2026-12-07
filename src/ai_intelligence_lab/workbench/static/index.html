@@ -481,6 +481,8 @@ function rawLinks(base, alloc) {
     [alloc + "_fifo", "/api/simulate?" + base + "&policy=" + alloc + "_fifo"],
     ["trace", "/api/trace?" + base + "&policy=" + alloc],
     ["download CSV", "/api/export.csv?" + base + "&policy=" + alloc],
+    ["CSV for Excel",
+      "/api/export.csv?" + base + "&policy=" + alloc + "&excel=1"],
   ];
   const links = wanted.flatMap(([name, href]) => {
     const link = document.createElement("a");
