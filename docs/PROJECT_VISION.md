@@ -47,11 +47,11 @@ For current module implementation status, see [ARCHITECTURE.md](ARCHITECTURE.md)
 |---|---|---|---|
 | **Phase 0** | Project Charter and Research Foundation | Establish authoritative vision, research plan, architecture mapping, and ADRs without altering `src/` or `tests/`. | **Done** |
 | **Phase 1** | Fairness Measurement and Benchmarking | Standardize `< 2` observation Gini semantics, add `category_gini` / `category_horizon_gini` extractors and pair-coverage reporting, and record updated benchmark digests in an ADR. | **In progress** |
-| **Phase 2** | Decision Traceability and Dispatch Architecture | Pass decision-time wait and pickup context cleanly, capture structured simulation decision traces, diagnose the `optimal < greedy` benchmark cells, and address single-step dispatch myopia. | **Planned** |
+| **Phase 2** | Decision Traceability and Dispatch Architecture | Pass decision-time wait and pickup context cleanly, capture structured simulation decision traces, diagnose the `optimal < greedy` benchmark cells, and address single-step dispatch myopia. | **In progress** (decision traces and an optional bed stay are in, ADR 0007 to 0009; `optimal < greedy` was diagnosed on one seed only; pickup context and dispatch myopia are open) |
 | **Phase 3** | Clinical Harm Modeling and Safety Constraints | Introduce literature-grounded (or explicitly marked experimental) time-dependent harm curves, clinical safety bounds, and `time_to_hospital` outcome evaluation. | **Planned** |
 | **Phase 4** | Fairness-Aware Allocation Policies | Design and evaluate priority-preserving fairness-aware allocators (balancing vertical equity, horizontal equity, and efficiency without Goodhart gaming). | **Planned** |
 | **Phase 5** | Dynamic Scenarios and Robust Evaluation | Add correlated arrival times, dynamic road closures, multi-incident coordination, published policy baselines, and cross-environment reproducibility locks. | **Planned** |
-| **Phase 6** | Analytical Workbench and Product Consolidation | Consolidate CLI/API packaging (including evaluating the `fairtriage` package transition) and build an analytical workbench consuming core simulation traces. | **Planned** |
+| **Phase 6** | Analytical Workbench and Product Consolidation | Consolidate CLI/API packaging (including evaluating the `fairtriage` package transition) and build an analytical workbench consuming core simulation traces. | **In progress** (a local workbench exists; packaging is open) |
 
 ## 6. Authoritative Documentation Map
 
@@ -59,4 +59,4 @@ For current module implementation status, see [ARCHITECTURE.md](ARCHITECTURE.md)
 - [docs/PROJECT_VISION.md](PROJECT_VISION.md) — Official product identity, principles, and phased roadmap.
 - [docs/RESEARCH_PLAN.md](RESEARCH_PLAN.md) — Research questions, equity definitions, hypotheses, evaluation protocol, and literature backlog.
 - [docs/ARCHITECTURE.md](ARCHITECTURE.md) — Target layers mapped to repository modules, dependency boundaries, and implementation status.
-- [docs/adr/](adr/) — Point-in-time architectural decisions, measured limits, and reproducibility records (`0001`–`0006`).
+- [docs/adr/](adr/) — Point-in-time architectural decisions, measured limits, and reproducibility records (`0001`–`0009`).

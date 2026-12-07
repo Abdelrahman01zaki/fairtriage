@@ -76,6 +76,15 @@ category, because differences between categories are medically intended.
 - Benchmark: policies run on many seeds, one flat record per run saved
   as JSON lines, paired differences with bootstrap intervals, and two
   grids run from the command line (see Benchmark).
+- Optional bed turnover: with `stay_minutes` a bed is free again
+  after a stay. The grids take `--stay-minutes`, and `summarize
+  --metric` reads waiting time (ADR 0008 and ADR 0009).
+- Optional decision trace: `simulate(trace=True)` records, for every
+  dispatch, who was waiting, the free beds and what the allocator
+  answered.
+- A local workbench (standard library only, loopback address, `GET`
+  only): a page and a small JSON API to replay one scenario under
+  two policies and to read the saved grid summary (see Workbench).
 - Architecture decision records in `docs/adr/`.
 
 The repository grew out of an educational lab for search and CSP algorithms
@@ -146,12 +155,37 @@ category, and so on, then it minimizes total minutes. This ordering is a
 policy choice, not a medical fact, and whether the 6-minute delay is
 acceptable needs expert judgment.
 
+## Workbench
+
+A local page and a small JSON API to look at one scenario and at the
+saved grid results. It uses the standard library only, listens on
+`127.0.0.1` and answers `GET` requests only.
+
+```bash
+python -m ai_intelligence_lab.workbench.server   # http://127.0.0.1:8000/
+```
+
+- `/api/scenario`, `/api/simulate` and `/api/trace` take `grid`
+  (`plain` or `specialty`), `cell`, `seed` and `policy`. Each value is
+  checked against a fixed list. A simulation reply carries the sha256
+  of its own JSON.
+- `/api/grid` serves `src/ai_intelligence_lab/workbench/data/grid_summary.json`,
+  built from two saved grid runs by
+  `python -m ai_intelligence_lab.workbench.build_summary`. The summary
+  names each run by sha256. The `runs/` files are not in the
+  repository.
+- Everything shown is simulated and illustrative: not a real incident
+  and not a medical device. It shows how waiting moves between
+  categories, not patient outcomes.
+
 ## Known limitations
 
 - The waiting time measures the wait until the ambulance reaches the casualty,
   not until the hospital. Time until the hospital is reported separately.
-- There is no loading or unloading time, patients never leave hospital beds,
-  and an ambulance heading back to base is not redirected on the way.
+- There is no loading or unloading time, and an ambulance heading back to
+  base is not redirected on the way. By default patients never leave
+  hospital beds; `stay_minutes` frees a bed after one illustrative stay,
+  the same for every casualty and hospital.
 - START classification ignores a casualty's `needs`. The needs are passed
   to the allocation problem (`build_transport_problem`).
 - The optimal allocator does not favor the casualty who waited longer inside
@@ -164,6 +198,10 @@ acceptable needs expert judgment.
 - "Never transported" means the casualty was not taken to a hospital in the
   simulation. It does not mean the casualty was left without care.
 - `mypy --strict` covers `src` only, not tests or examples.
+- Without a time-dependent harm model the results show how waiting moves
+  between categories, not patient outcomes (ADR 0003 and ADR 0009).
+- The workbench API does not take `stay_minutes`, and nothing checks that an
+  installed wheel contains `static/` and `data/`; run it from a clone.
 - No real incident data, no review by medical experts and no peer review.
 
 ## Benchmark
@@ -217,7 +255,7 @@ live in `docs/`:
 - [System Architecture](docs/ARCHITECTURE.md) — target layers mapped to current
   modules (`Implemented`, `Partially Implemented`, and `Planned`) and dependency rules.
 - [Architecture Decision Records](docs/adr/) — point-in-time technical decisions,
-  measured limits, and benchmark SHA-256 records (`0001`–`0006`).
+  measured limits, and benchmark SHA-256 records (`0001`–`0009`).
 
 ## License
 
