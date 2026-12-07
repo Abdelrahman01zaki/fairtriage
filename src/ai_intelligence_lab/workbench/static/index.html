@@ -58,6 +58,7 @@ incident. Roads are drawn between junctions; labels are read from the scenario.<
 <p class="small">Each bar is one casualty. The pale part is the ambulance driving to the
 casualty; the solid part is carrying the casualty to a hospital. Both charts share one
 time scale (minutes).</p>
+<p class="small">Letter after the id: R red, Y yellow, G green, B black. Color is not the only sign.</p>
 <div id="tl-triage"></div>
 <div id="tl-fifo"></div>
 
@@ -238,7 +239,7 @@ function timeline(box, scenario, result, tmax, title) {
       const c = COLOR[t.category];
       svg("rect", { x: x(t.dispatched_at), y: y + 12, width: Math.max(1, x(t.picked_up_at) - x(t.dispatched_at)), height: 12, fill: c, "fill-opacity": 0.3, stroke: c }, s);
       svg("rect", { x: x(t.picked_up_at), y: y + 12, width: Math.max(1, x(t.delivered_at) - x(t.picked_up_at)), height: 12, fill: c }, s);
-      svg("text", { x: x(t.picked_up_at), y: y + 9, "font-size": 9, fill: "currentColor" }, s, t.casualty_id);
+      svg("text", { x: x(t.picked_up_at), y: y + 9, "font-size": 9, fill: "currentColor" }, s, t.casualty_id + "\u00b7" + t.category.charAt(0));
     });
   });
 }
@@ -305,6 +306,10 @@ function heatPick() {
   });
 }
 
+function meanText(mean) {
+  if (mean === 0 || Math.abs(mean) >= 0.01) return mean.toFixed(2);
+  return mean.toPrecision(1);
+}
 function heatColor(mean, top) {
   if (mean === 0) return "";
   const alpha = 0.15 + 0.6 * Math.min(1, Math.abs(mean) / top);
@@ -351,7 +356,7 @@ function heat() {
       const td = row.insertCell();
       if (!c) { td.textContent = "-"; return; }
       const excludes = c.low > 0 || c.high < 0;
-      td.textContent = c.mean.toFixed(2) + (excludes ? "" : "\u2020");
+      td.textContent = meanText(c.mean) + (excludes ? "" : "\u2020");
       td.style.backgroundColor = heatColor(c.mean, top);
       td.title = "n = " + c.n + ", 95% interval [" + c.low.toFixed(3) + ", " +
         c.high.toFixed(3) + "], seeds above 0: " + (100 * c.share_positive).toFixed(1) +
