@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FairTriage workbench</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  .notice { border: 1px solid currentColor; padding: .5rem .75rem; }
+  button { margin: .25rem .25rem .25rem 0; padding: .4rem .8rem; }
+  pre { overflow: auto; max-height: 32rem; padding: .75rem; border: 1px solid; }
+</style>
+</head>
+<body>
+<h1>FairTriage workbench</h1>
+<p class="notice">Illustrative simulated data, not a real incident. This is a
+simulation tool, not a medical device and not clinical evidence.</p>
+<p class="notice" dir="rtl" lang="ar">بيانات محاكاة توضيحية، مش حادث حقيقي.</p>
+<p>Wiring check: each button asks the local server and shows the raw reply.</p>
+<div>
+  <button data-url="/api/grid">Grid summary</button>
+  <button data-url="/api/scenario?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131">
+    Scenario, seed 131</button>
+  <button data-url="/api/simulate?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131&amp;policy=greedy">
+    Simulate: greedy</button>
+  <button data-url="/api/simulate?grid=specialty&amp;cell=b3_a2_w240&amp;seed=131&amp;policy=optimal">
+    Simulate: optimal</button>
+</div>
+<pre id="out">Pick a button.</pre>
+<script>
+const out = document.getElementById("out");
+async function show(url) {
+  out.textContent = "Loading...";
+  try {
+    const reply = await fetch(url);
+    const data = await reply.json();
+    out.textContent = reply.status + "\n" + JSON.stringify(data, null, 2);
+  } catch (error) {
+    out.textContent = "Request failed: " + error;
+  }
+}
+document.querySelectorAll("button[data-url]").forEach((button) => {
+  button.addEventListener("click", () => show(button.dataset.url));
+});
+</script>
+</body>
+</html>
