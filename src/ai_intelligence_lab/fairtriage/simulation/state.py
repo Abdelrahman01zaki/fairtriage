@@ -126,6 +126,15 @@ class WorldState:
         taken[hospital_id] += 1
         return replace(self, occupied=taken)
 
+    def with_discharge(self, hospital_id: str) -> "WorldState":
+        """A new state where one bed is free again at ``hospital_id``."""
+        self.free_beds(hospital_id)
+        if self.occupied[hospital_id] == 0:
+            raise ValueError(f"hospital {hospital_id!r} has no taken bed")
+        taken = dict(self.occupied)
+        taken[hospital_id] -= 1
+        return replace(self, occupied=taken)
+
 
 def _require_unique(what: str, ids: Iterable[str]) -> None:
     seen: set[str] = set()

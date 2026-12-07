@@ -3,6 +3,7 @@
 CasualtyReported   a casualty becomes known and starts to wait
 AmbulanceDelivered an ambulance reaches the hospital with a casualty
 AmbulanceFree      an ambulance finished driving back and can be sent again
+BedFreed           a hospital bed becomes free again
 
 ``at`` in ``AmbulanceDelivered`` is the junction of the hospital.
 """
@@ -28,4 +29,9 @@ class AmbulanceFree:
     ambulance_id: str
 
 
-SimulationEvent = CasualtyReported | AmbulanceDelivered | AmbulanceFree
+@dataclass(frozen=True, slots=True)
+class BedFreed:
+    hospital_id: str
+
+
+SimulationEvent = CasualtyReported | AmbulanceDelivered | AmbulanceFree | BedFreed
