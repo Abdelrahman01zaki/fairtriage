@@ -17,6 +17,9 @@
   th, td { border: 1px solid; padding: .25rem .6rem; text-align: right; }
   .small { font-size: .85rem; opacity: .85; }
   tr.diff td { font-weight: bold; }
+  #heat-box th, #heat-box td { text-align: center; }
+  #heat-box td { min-width: 3.6rem; font-variant-numeric: tabular-nums; }
+  #heat-box th { font-weight: normal; font-size: .85rem; }
   #digests { overflow-wrap: anywhere; white-space: pre-wrap; font-family: monospace; font-size: .8rem; }
 </style>
 </head>
@@ -59,6 +62,20 @@ was never served under that order. When only one dot shows, both orders gave the
 
 <h2>Casualties served, counted from the replies</h2>
 <table id="counts"></table>
+
+<section id="heat">
+<h2>Where the difference shows up, one cell per scenario setting</h2>
+<label>Comparison <select id="heat-pick"></select></label>
+<p id="heat-metric" class="small"></p>
+<div id="heat-box"></div>
+<p class="small">Rows are the beds per hospital. Columns are the number of ambulances and,
+under each, the minutes over which the reports arrive. Blue: the first policy served a
+larger share of the red casualties. Orange: the second did. The number is the mean
+difference over the seeds where it is defined; hover a cell for its n and its 95%
+interval. A dagger marks a cell whose interval includes 0. The map shows every cell with
+no correction for many comparisons, so it describes the simulated data and does not test
+each cell.</p>
+</section>
 
 <section id="compare" hidden>
 <h2>Greedy and optimal, casualty by casualty</h2>
@@ -263,6 +280,72 @@ function counts(scenario, ra, rb) {
   });
 }
 
+function heatPick() {
+  const select = $("heat-pick");
+  select.replaceChildren();
+  ["plain", "specialty"].forEach((name) => {
+    summary.grids[name].comparisons.forEach((c, i) => {
+      option(select, name + ":" + i, name + " grid: " + c.first + " minus " + c.second);
+    });
+  });
+}
+
+function heatColor(mean, top) {
+  if (mean === 0) return "";
+  const alpha = 0.15 + 0.6 * Math.min(1, Math.abs(mean) / top);
+  return mean > 0 ? "rgba(31, 119, 180, " + alpha + ")" : "rgba(255, 127, 14, " + alpha + ")";
+}
+
+function heat() {
+  const parts = $("heat-pick").value.split(":");
+  const block = summary.grids[parts[0]];
+  const cells = block.comparisons[Number(parts[1])].cells;
+  const source = block.source;
+  $("heat-metric").textContent = summary.metric + ". Source: " + source.file + ", " +
+    source.records + " records, " + source.seeds + " seeds, sha256 " +
+    source.sha256.slice(0, 12) + "..., min_pairs = " + summary.min_pairs + ".";
+  const uniq = (key) => Array.from(new Set(cells.map((c) => c[key]))).sort((p, q) => p - q);
+  const beds = uniq("beds"), ambs = uniq("ambulances"), wins = uniq("window");
+  const find = (b, a, w) => cells.find((c) => c.beds === b && c.ambulances === a && c.window === w);
+  const top = Math.max(0.0001, ...cells.map((c) => Math.abs(c.mean)));
+  const table = document.createElement("table");
+  const head1 = table.insertRow();
+  const corner = document.createElement("th");
+  corner.rowSpan = 2;
+  corner.textContent = "beds per hospital";
+  head1.appendChild(corner);
+  ambs.forEach((a) => {
+    const cell = document.createElement("th");
+    cell.colSpan = wins.length;
+    cell.textContent = a + " ambulances";
+    head1.appendChild(cell);
+  });
+  const head2 = table.insertRow();
+  ambs.forEach(() => wins.forEach((w) => {
+    const cell = document.createElement("th");
+    cell.textContent = w + " min";
+    head2.appendChild(cell);
+  }));
+  beds.forEach((b) => {
+    const row = table.insertRow();
+    const label = document.createElement("th");
+    label.textContent = String(b);
+    row.appendChild(label);
+    ambs.forEach((a) => wins.forEach((w) => {
+      const c = find(b, a, w);
+      const td = row.insertCell();
+      if (!c) { td.textContent = "-"; return; }
+      const excludes = c.low > 0 || c.high < 0;
+      td.textContent = c.mean.toFixed(2) + (excludes ? "" : "\u2020");
+      td.style.backgroundColor = heatColor(c.mean, top);
+      td.title = "n = " + c.n + ", 95% interval [" + c.low.toFixed(3) + ", " +
+        c.high.toFixed(3) + "], seeds above 0: " + (100 * c.share_positive).toFixed(1) +
+        "%, below 0: " + (100 * c.share_negative).toFixed(1) + "%";
+    }));
+  });
+  $("heat-box").replaceChildren(table);
+}
+
 function compare(scenario, g, o) {
   const box = $("compare");
   if (!g || !o) { box.hidden = true; return; }
@@ -363,6 +446,9 @@ async function init() {
   }
   fillCells();
   fillAlloc();
+  heatPick();
+  heat();
+  $("heat-pick").addEventListener("change", heat);
   $("grid").addEventListener("change", () => { fillCells(); fillAlloc(); });
   $("go").addEventListener("click", run);
   run();
