@@ -10,7 +10,7 @@ a casualty there. Expectant (black) casualties are kept: they come last in
 urgency, so they only get a bed that nobody more urgent needs.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from ai_intelligence_lab.allocation.model import AllocationProblem, Demand, Resource
 from ai_intelligence_lab.environments.road_network import RoadNetwork
@@ -26,10 +26,13 @@ def build_transport_problem(
     hospitals: Iterable[Hospital],
     *,
     priority: PriorityRule = by_urgency,
+    free_beds: Mapping[str, int] | None = None,
 ) -> AllocationProblem:
     """The problem of taking the incident's casualties to the hospitals.
 
     ``priority`` says how urgent each casualty is; the default is START urgency.
+    ``free_beds`` gives the beds still free in each hospital; without it every
+    bed is free. A full hospital stays in the problem with no room.
     """
     fleet = tuple(hospitals)
     demands = tuple(
@@ -42,7 +45,12 @@ def build_transport_problem(
         for casualty in incident.casualties
     )
     resources = tuple(
-        Resource(hospital.id, hospital.beds, hospital.specialties) for hospital in fleet
+        Resource(
+            hospital.id,
+            hospital.beds if free_beds is None else free_beds[hospital.id],
+            hospital.specialties,
+        )
+        for hospital in fleet
     )
 
     cost: dict[tuple[str, str], float] = {}

@@ -39,7 +39,7 @@ def optimal_allocate(problem: AllocationProblem) -> Allocation:
     for d, demand in enumerate(demands):
         for r, resource in enumerate(resources):
             cost = problem.cost_of(demand.id, resource.id)
-            if cost is not None and resource.can_serve(demand):
+            if resource.capacity and cost is not None and resource.can_serve(demand):
                 pairs.append((d, r, cost))
 
     reward = _rewards(problem, pairs)

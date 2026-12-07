@@ -50,8 +50,8 @@ class Resource:
     def __post_init__(self) -> None:
         if not self.id:
             raise ValueError("a resource needs an id")
-        if self.capacity <= 0:
-            raise ValueError(f"resource {self.id!r} needs a positive capacity")
+        if self.capacity < 0:
+            raise ValueError(f"resource {self.id!r}: capacity cannot be negative")
         if isinstance(self.offers, str):
             raise ValueError(f"resource {self.id!r}: offers must be a collection")
         object.__setattr__(self, "offers", frozenset(self.offers))

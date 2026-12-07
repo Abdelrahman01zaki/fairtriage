@@ -60,10 +60,13 @@ def test_a_demand_arrival_must_be_a_finite_time_of_zero_or_more(bad):
 # --- Resource -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("capacity", [0, -1])
-def test_a_resource_needs_a_positive_capacity(capacity):
+def test_a_resource_cannot_have_a_negative_capacity():
     with pytest.raises(ValueError):
-        Resource("r1", capacity)
+        Resource("r1", -1)
+
+
+def test_a_resource_with_no_room_is_allowed():
+    assert Resource("r1", 0).capacity == 0
 
 
 def test_a_resource_serves_demands_whose_needs_it_offers():

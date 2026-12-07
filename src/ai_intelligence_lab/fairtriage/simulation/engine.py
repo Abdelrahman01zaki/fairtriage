@@ -17,7 +17,6 @@ from ai_intelligence_lab.allocation.validation import validate_allocation
 from ai_intelligence_lab.fairtriage.dispatch.dispatcher import Dispatch, arrival_options
 from ai_intelligence_lab.fairtriage.dispatch.routing import find_route
 from ai_intelligence_lab.fairtriage.domain.casualty import Casualty
-from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
 from ai_intelligence_lab.fairtriage.domain.incident import Incident
 from ai_intelligence_lab.fairtriage.simulation.events import (
     AmbulanceDelivered,
@@ -154,18 +153,20 @@ class _Run:
         if not options:
             return None
 
-        open_hospitals = tuple(
-            Hospital(item.id, item.location, beds, item.specialties)
-            for item in self._state.hospitals
-            if (beds := self._state.free_beds(item.id)) > 0
-        )
-        if not open_hospitals:
+        free_beds = {
+            item.id: self._state.free_beds(item.id) for item in self._state.hospitals
+        }
+        if not any(free_beds.values()):
             return None
 
         waiting = tuple(sorted(self._waiting.values(), key=self._order))
         incident = Incident(scenario.incident.id, scenario.incident.location, waiting)
         problem = build_transport_problem(
-            scenario.network, incident, open_hospitals, priority=self._priority
+            scenario.network,
+            incident,
+            self._state.hospitals,
+            priority=self._priority,
+            free_beds=free_beds,
         )
         allocation = self._allocator(problem)
         validate_allocation(problem, allocation)
