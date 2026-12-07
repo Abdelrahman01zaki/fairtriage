@@ -37,6 +37,13 @@
   <label>Cell <select id="cell"></select></label>
   <label>Seed <input id="seed" type="number" min="0" max="999999" value="131"></label>
   <label>Allocator <select id="alloc"></select></label>
+  <label>Bed stay <select id="stay">
+    <option value="">none (a bed stays taken)</option>
+    <option value="30">30 minutes</option>
+    <option value="60">60 minutes</option>
+    <option value="120">120 minutes</option>
+    <option value="240">240 minutes</option>
+  </select></label>
   <button id="go" type="button">Run</button>
 </div>
 <p id="status" class="small" role="status"></p>
@@ -74,7 +81,8 @@ larger share of the red casualties. Orange: the second did. The number is the me
 difference over the seeds where it is defined; hover a cell for its n and its 95%
 interval. A dagger marks a cell whose interval includes 0. The map shows every cell with
 no correction for many comparisons, so it describes the simulated data and does not test
-each cell.</p>
+each cell. It was built from saved runs made with no bed stay,
+so the Bed stay setting does not change it.</p>
 </section>
 
 <section id="compare" hidden>
@@ -447,8 +455,10 @@ function say(text) { $("status").textContent = text; }
 
 async function run() {
   const grid = $("grid").value, cell = $("cell").value, alloc = $("alloc").value;
+  const stay = $("stay").value;
   const base = "grid=" + encodeURIComponent(grid) + "&cell=" + encodeURIComponent(cell) +
-    "&seed=" + encodeURIComponent($("seed").value.trim());
+    "&seed=" + encodeURIComponent($("seed").value.trim()) +
+    (stay ? "&stay_minutes=" + encodeURIComponent(stay) : "");
   say("Loading...");
   try {
     const other = alloc === "greedy" ? "optimal" : "greedy";
@@ -465,6 +475,9 @@ async function run() {
     $("info").textContent = meta
       ? cell + ": " + meta.beds + " beds per hospital, " + meta.ambulances + " ambulances, reports spread over " + meta.window + " minutes"
       : cell;
+    $("info").textContent += stay
+      ? "; bed stay " + stay + " minutes"
+      : "; no bed stay, so a bed stays taken";
     const delivered = a.result.transports.concat(b.result.transports).map((t) => t.delivered_at);
     const tmax = Math.max(1, ...delivered);
     drawMap(sc.scenario);
