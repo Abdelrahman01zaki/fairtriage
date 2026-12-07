@@ -71,3 +71,20 @@ def result_to_dict(result: SimulationResult) -> dict[str, Any]:
         "unserved": list(result.unserved),
         "end_time": result.end_time,
     }
+
+
+def trace_to_list(result: SimulationResult) -> list[dict[str, Any]]:
+    """What the loop knew and what the allocator answered, one entry per dispatch."""
+    return [
+        {
+            "time": s.time,
+            "casualty_id": s.casualty_id,
+            "ambulance_id": s.ambulance_id,
+            "hospital_id": s.hospital_id,
+            "waiting": list(s.waiting),
+            "free_beds": [{"hospital_id": h, "beds": n} for h, n in s.free_beds],
+            "planned": [{"casualty_id": c, "hospital_id": h} for c, h in s.planned],
+            "unplaced": [{"casualty_id": c, "reason": r} for c, r in s.unplaced],
+        }
+        for s in result.trace
+    ]

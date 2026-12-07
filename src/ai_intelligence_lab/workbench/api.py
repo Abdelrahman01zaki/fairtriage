@@ -21,7 +21,11 @@ from ai_intelligence_lab.fairtriage.scenarios.generator import (
     generate_scenario,
 )
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
-from ai_intelligence_lab.workbench.serialize import result_to_dict, scenario_to_dict
+from ai_intelligence_lab.workbench.serialize import (
+    result_to_dict,
+    scenario_to_dict,
+    trace_to_list,
+)
 
 SUMMARY_PATH = Path(__file__).parent / "data" / "grid_summary.json"
 GRIDS = ("plain", "specialty")
@@ -106,6 +110,26 @@ def _simulate(params: dict[str, str]) -> Reply:
     }
 
 
+def _trace(params: dict[str, str]) -> Reply:
+    grid_name, cell, seed, spec, policies = _chosen(params)
+    policy_name = _choice(params, "policy", policies)
+    policy = policies[policy_name]
+    result = simulate(
+        generate_scenario(spec, seed=seed),
+        allocator=policy.allocator,
+        repositioning=policy.repositioning,
+        priority=policy.priority,
+        trace=True,
+    )
+    return 200, {
+        "grid": grid_name,
+        "cell": cell,
+        "seed": seed,
+        "policy": policy_name,
+        "steps": trace_to_list(result),
+    }
+
+
 def _grid_summary() -> Reply:
     try:
         text = SUMMARY_PATH.read_text(encoding="utf-8")
@@ -115,7 +139,7 @@ def _grid_summary() -> Reply:
     return 200, data
 
 
-_ROUTES = {"/api/scenario": _scenario, "/api/simulate": _simulate}
+_ROUTES = {"/api/scenario": _scenario, "/api/simulate": _simulate, "/api/trace": _trace}
 
 
 def route(target: str) -> Reply:
