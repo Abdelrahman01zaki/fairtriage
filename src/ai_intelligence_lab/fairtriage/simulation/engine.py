@@ -11,6 +11,8 @@ casualty from the moment it is sent, so a hospital is never over-booked. A
 casualty that never gets a place is listed as unserved when the run ends.
 """
 
+import math
+
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.allocation.model import Allocation, Allocator, Placement
 from ai_intelligence_lab.allocation.validation import validate_allocation
@@ -21,6 +23,7 @@ from ai_intelligence_lab.fairtriage.domain.incident import Incident
 from ai_intelligence_lab.fairtriage.simulation.events import (
     AmbulanceDelivered,
     AmbulanceFree,
+    BedFreed,
     CasualtyReported,
     SimulationEvent,
 )
@@ -50,14 +53,21 @@ def simulate(
     repositioning: Repositioning = return_to_base,
     priority: PriorityRule = by_urgency,
     trace: bool = False,
+    stay_minutes: float | None = None,
 ) -> SimulationResult:
     """Run the scenario to the end and return everything that happened.
 
     ``priority`` decides who is served first; the default is START urgency.
     With ``trace`` the result also lists what the loop knew and what the
     allocator answered at every dispatch. It changes nothing else.
+    With ``stay_minutes`` a bed is free again that long after the casualty
+    arrives, and the run ends after the last bed is freed. Without it a bed
+    stays taken.
     """
-    return _Run(scenario, allocator, repositioning, priority, trace).execute()
+    if stay_minutes is not None and not 0 < stay_minutes < math.inf:
+        raise ValueError("stay_minutes must be a positive, finite number")
+    run = _Run(scenario, allocator, repositioning, priority, trace, stay_minutes)
+    return run.execute()
 
 
 class _Run:
@@ -68,12 +78,14 @@ class _Run:
         repositioning: Repositioning,
         priority: PriorityRule,
         trace: bool,
+        stay_minutes: float | None,
     ) -> None:
         self._scenario = scenario
         self._allocator = allocator
         self._repositioning = repositioning
         self._priority = priority
         self._tracing = trace
+        self._stay = stay_minutes
         self._steps: list[DecisionStep] = []
         self._hospitals = {item.id: item for item in scenario.hospitals}
         self._queue: EventQueue[SimulationEvent] = EventQueue()
@@ -111,6 +123,8 @@ class _Run:
             self._waiting[event.casualty.id] = event.casualty
         elif isinstance(event, AmbulanceDelivered):
             self._reposition(event, now)
+        elif isinstance(event, BedFreed):
+            self._state = self._state.with_discharge(event.hospital_id)
         # AmbulanceFree changes nothing: it only makes the loop decide again.
 
     def _reposition(self, event: AmbulanceDelivered, now: float) -> None:
@@ -224,6 +238,8 @@ class _Run:
         self._queue.schedule(
             delivered, AmbulanceDelivered(ambulance_id, hospital.location)
         )
+        if self._stay is not None:
+            self._queue.schedule(delivered + self._stay, BedFreed(hospital.id))
         self._transports.append(
             Transport(
                 casualty.id,
