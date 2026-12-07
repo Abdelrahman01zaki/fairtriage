@@ -480,6 +480,7 @@ function rawLinks(base, alloc) {
     [alloc, "/api/simulate?" + base + "&policy=" + alloc],
     [alloc + "_fifo", "/api/simulate?" + base + "&policy=" + alloc + "_fifo"],
     ["trace", "/api/trace?" + base + "&policy=" + alloc],
+    ["download CSV", "/api/export.csv?" + base + "&policy=" + alloc],
   ];
   const links = wanted.flatMap(([name, href]) => {
     const link = document.createElement("a");
@@ -489,7 +490,7 @@ function rawLinks(base, alloc) {
     link.rel = "noopener";
     return [link, " "];
   });
-  $("raw").replaceChildren("Open the raw JSON: ", ...links);
+  $("raw").replaceChildren("Raw data: ", ...links);
 }
 
 async function run() {

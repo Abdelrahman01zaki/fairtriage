@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ai_intelligence_lab.workbench.api import route
+from ai_intelligence_lab.workbench.export import export_csv
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -32,6 +33,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
             self._page()
+        elif path == "/api/export.csv":
+            self._send(*export_csv(self.path))
         elif path.startswith("/api/"):
             status, data = route(self.path)
             body = json.dumps(data).encode("utf-8")
@@ -47,10 +50,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, "text/html; charset=utf-8", body)
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(
+        self, status: int, content_type: str, body: bytes, filename: str | None = None
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if filename is not None:
+            self.send_header(
+                "Content-Disposition", f'attachment; filename="{filename}"'
+            )
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", SECURITY_POLICY)
