@@ -101,7 +101,7 @@ async function load(i){
  END=Math.max(...D.r.map(r=>r.end_time));$("t").max=END;T=END;
  const s=D.r.map(st),f=w=>w==null?"no RED transported":w.toFixed(1)+" min",rt=new Set(D.sc.casualties.map(c=>c.reported_at));
  $("head").textContent=`RED transported: ${s[0].red} of ${s[0].n} (${p.la}) vs ${s[1].red} of ${s[1].n} (${p.lb})`;
- $("sub").textContent=`Longest RED wait: ${f(s[0].w)} vs ${f(s[1].w)}. All casualties transported: ${s[0].all} vs ${s[1].all} of ${D.sc.casualties.length}. ${p.n}`+(rt.size==1?` All reports arrive at minute ${[...rt][0]}, so "first come" has no real order here.`:"");
+ $("sub").textContent=`Longest wait of a transported RED: ${f(s[0].w)} vs ${f(s[1].w)}. Transported in total: ${s[0].all} vs ${s[1].all} of ${D.sc.casualties.length}. ${p.n}`+(rt.size==1?` All reports arrive at minute ${[...rt][0]}, so "first come" has no real order here.`:"");
  col(0,p.la);col(1,p.lb);draw();}
 function tick(ts){if(!run)return;T=Math.min(END,T+(ts-last)/1000*END/25);last=ts;draw();
  if(T>=END){run=false;$("play").textContent="Replay";return;}requestAnimationFrame(tick);}
