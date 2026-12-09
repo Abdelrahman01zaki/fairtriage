@@ -1,0 +1,168 @@
+"""The repositioning grid: where an ambulance waits after a delivery.
+
+Same cells as ``grid`` (beds per hospital, ambulances, report window), all under
+triage with a greedy allocator. Only the repositioning policy changes: return to
+base (named ``greedy``, as in ``grid``), stay at the hospital, or adaptive.
+
+    python -m ai_intelligence_lab.fairtriage.benchmark.grid_repositioning \
+        run --out runs/r.jsonl
+    python -m ai_intelligence_lab.fairtriage.benchmark.grid_repositioning \
+        summarize runs/r.jsonl
+
+The sizes are illustrative, not drawn from real incidents. A policy only sees
+casualties who have already reported.
+"""
+
+import argparse
+import sys
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from ai_intelligence_lab.allocation.greedy import greedy_allocate
+from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    DEFAULT_METRIC,
+    METRIC_NAMES,
+    metric_by_name,
+    paired_differences,
+)
+from ai_intelligence_lab.fairtriage.benchmark.grid import (
+    TRIAGE,
+    file_digest,
+    grid_specs,
+)
+from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
+from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
+from ai_intelligence_lab.fairtriage.benchmark.runner import (
+    Experiment,
+    run_experiment,
+)
+from ai_intelligence_lab.fairtriage.benchmark.stats import (
+    PairedSummary,
+    paired_summary,
+)
+from ai_intelligence_lab.fairtriage.benchmark.storage import (
+    read_records,
+    write_records,
+)
+from ai_intelligence_lab.fairtriage.simulation.repositioning import (
+    adaptive,
+    return_to_base,
+    stay_at_hospital,
+)
+
+BASE = TRIAGE
+STAY = "greedy_stay"
+ADAPTIVE = "greedy_adaptive"
+
+# (first, second): each comparison reports first minus second.
+COMPARISONS = (
+    (STAY, BASE),
+    (ADAPTIVE, BASE),
+    (ADAPTIVE, STAY),
+)
+
+
+def grid_policies() -> dict[str, Policy]:
+    """The three policies, in the order their records are written."""
+    return {
+        BASE: Policy(BASE, greedy_allocate, repositioning=return_to_base),
+        STAY: Policy(STAY, greedy_allocate, repositioning=stay_at_hospital),
+        ADAPTIVE: Policy(ADAPTIVE, greedy_allocate, repositioning=adaptive),
+    }
+
+
+def run_grid(seeds: Iterable[int]) -> tuple[RunRecord, ...]:
+    """Run every cell under all three policies on every seed."""
+    return run_experiment(Experiment(grid_specs(), tuple(seeds), grid_policies()))
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonSummary:
+    cell: str
+    first: str
+    second: str
+    summary: PairedSummary
+
+
+def summarize(
+    records: Iterable[RunRecord],
+    *,
+    min_pairs: int = 100,
+    metric: str = DEFAULT_METRIC,
+) -> tuple[ComparisonSummary, ...]:
+    """Per comparison and cell: first minus second in ``metric``."""
+    kept = tuple(records)
+    measure = metric_by_name(metric)
+    rows: list[ComparisonSummary] = []
+    for first, second in COMPARISONS:
+        for name in grid_specs():
+            diffs = paired_differences(kept, name, first, second, measure)
+            summary = paired_summary(diffs, min_pairs=min_pairs)
+            rows.append(ComparisonSummary(name, first, second, summary))
+    return tuple(rows)
+
+
+def format_table(rows: Iterable[ComparisonSummary]) -> str:
+    lines = ["comparison | cell | n mean low high share_pos share_neg"]
+    for row in rows:
+        s = row.summary
+        lines.append(
+            f"{row.first}-{row.second} | {row.cell} | {s.n} {s.mean:.3f} "
+            f"{s.low:.3f} {s.high:.3f} {s.share_positive:.3f} "
+            f"{s.share_negative:.3f}"
+        )
+    return "\n".join(lines)
+
+
+def _run(out: Path, seeds: int) -> int:
+    if seeds < 1:
+        print("--seeds must be at least 1", file=sys.stderr)
+        return 2
+    if out.exists():
+        print(f"{out} already exists; choose a new --out", file=sys.stderr)
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    start = time.perf_counter()
+    records = run_grid(range(seeds))
+    try:
+        written = write_records(out, records)
+    except FileExistsError:
+        print(f"{out} already exists; choose a new --out", file=sys.stderr)
+        return 1
+    seconds = time.perf_counter() - start
+    print(f"records: {written} seconds: {seconds:.1f}")
+    print(f"sha256: {file_digest(out)}")
+    return 0
+
+
+def _summarize(path: Path, min_pairs: int, metric: str) -> int:
+    rows = summarize(read_records(path), min_pairs=min_pairs, metric=metric)
+    if metric != DEFAULT_METRIC:
+        print(f"metric: {metric}")
+    print(format_table(rows))
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m ai_intelligence_lab.fairtriage.benchmark.grid_repositioning",
+        description="Run the repositioning grid, or summarize a saved run.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run", help="run every cell and save the records")
+    run.add_argument("--out", type=Path, required=True)
+    run.add_argument("--seeds", type=int, default=1000)
+    read = commands.add_parser("summarize", help="summarize a saved run")
+    read.add_argument("path", type=Path)
+    read.add_argument("--min-pairs", type=int, default=100)
+    read.add_argument("--metric", choices=METRIC_NAMES, default=DEFAULT_METRIC)
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        return _run(args.out, args.seeds)
+    return _summarize(args.path, args.min_pairs, args.metric)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
