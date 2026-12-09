@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FairTriage demo</title>
+<style>
+:root{color-scheme:light;--mut:#566;--line:#cfd6dc}
+*{box-sizing:border-box}
+body{margin:0;padding:16px 24px;font:19px/1.4 system-ui,"Segoe UI",Arial,sans-serif;color:#17202a;background:#fff}
+h1{font-size:30px;margin:0 0 4px}
+h2{font-size:21px;margin:0 0 4px}
+.note{background:#fff6d6;border:1px solid #e0c35a;padding:6px 10px;border-radius:6px;font-size:16px;margin:6px 0}
+nav{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+button{font:inherit;padding:8px 16px;border:2px solid #17202a;border-radius:8px;background:#fff;cursor:pointer}
+button.on{background:#17202a;color:#fff}
+#head{font-size:26px;font-weight:600;margin:8px 0}
+#sub{color:var(--mut);font-size:19px;margin:0 0 10px}
+#ctl{display:flex;gap:12px;align-items:center;margin:12px 0}
+#ctl input{flex:1}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.col{border:1px solid var(--line);border-radius:10px;padding:10px}
+.sum{color:var(--mut);font-size:16px;margin-bottom:6px}
+svg{width:100%;height:auto;max-height:52vh;background:#f6f8fa;border-radius:8px}
+.lb{paint-order:stroke;stroke:#f6f8fa;stroke-width:.25px;stroke-linejoin:round}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:8px}
+.chip{border-left:8px solid var(--c);padding:3px 8px;background:#f6f8fa;font-size:15px;border-radius:4px}
+.chip.no{opacity:.5;border-left-style:dashed}
+</style>
+</head>
+<body>
+<h1>FairTriage: same incident, two policies</h1>
+<div class="note">Illustrative simulated data, not a real incident. A simulation tool, not a medical device. Not for real triage or dispatch decisions.</div>
+<nav id="nav"></nav>
+<div id="head">Loading...</div>
+<p id="sub"></p>
+<div id="ctl"><button id="play">Play</button><input id="t" type="range" min="0" max="1" step="0.1" value="0"><span id="clock"></span></div>
+<div class="cols"><div class="col" id="c0"></div><div class="col" id="c1"></div></div>
+<p class="note">The map is schematic: straight lines, not the real routes. Ambulances are drawn returning to base between trips. Blue squares are ambulances, dots are casualties.</p>
+<script>
+const P=[
+{t:"Hard case: scarce beds",g:"plain",c:"b1_a2_w0",s:36,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"1 bed per hospital, so only 3 of 12 can be transported. This is the cell where the benchmark shows its largest gap. This seed is a clear example, stronger than the average."},
+{t:"Normal case: enough beds",g:"plain",c:"b4_a2_w0",s:40,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"4 beds per hospital: everyone is transported under both policies. The waiting times are the same set of numbers, shared out to different people."},
+{t:"Limit of optimal",g:"specialty",c:"b3_a2_w240",s:131,a:"greedy",b:"optimal",la:"Greedy allocator",lb:"Optimal allocator",n:"Optimal transports a burns case that greedy leaves, but here it leaves a RED casualty untransported: it is optimal for each call, not for the whole run."}
+];
+const O=["RED","YELLOW","GREEN","BLACK"],C={RED:"#d62828",YELLOW:"#e0a800",GREEN:"#2a9d4a",BLACK:"#2b2b2b"};
+const $=id=>document.getElementById(id);
+let D,T=0,END=1,run=false,last=0,J={},INC,CS;
+const hl=id=>J[D.sc.hospitals.find(h=>h.id==id).location];
+const dot=(x,y,c)=>`<circle cx="${x}" cy="${y}" r=".45" fill="${C[c]}"/>`;
+async function get(u){const r=await fetch(u);if(!r.ok)throw new Error(u+" "+r.status);return r.json();}
+function st(r){const n=D.sc.casualties.filter(c=>c.category=="RED").length;
+ const red=r.transports.filter(x=>x.category=="RED");
+ return{n,red:red.length,all:r.transports.length,w:red.length?Math.max(...red.map(x=>x.waited)):null};}
+function pos(r,amb,t){
+ const a=D.sc.ambulances.find(x=>x.id==amb),base=J[a.base];
+ const tr=r.transports.filter(x=>x.ambulance_id==amb).sort((p,q)=>p.dispatched_at-q.dispatched_at),L=[];
+ tr.forEach((x,i)=>{const h=hl(x.hospital_id),nx=tr[i+1];
+  L.push([x.dispatched_at,x.picked_up_at,base,INC],[x.picked_up_at,x.delivered_at,INC,h]);
+  if(nx)L.push([x.delivered_at,nx.dispatched_at,h,base]);});
+ for(const l of L){
+  if(t<l[0])return[l[2].x,l[2].y];
+  if(t<l[1]){const f=l[1]>l[0]?(t-l[0])/(l[1]-l[0]):1;return[l[2].x+(l[3].x-l[2].x)*f,l[2].y+(l[3].y-l[2].y)*f];}
+ }
+ const e=L.length?L[L.length-1][3]:base;return[e.x,e.y];}
+function draw(){
+ $("clock").textContent="minute "+T.toFixed(1);$("t").value=T;
+ D.r.forEach((r,i)=>{let s="";
+  const tm=Object.fromEntries(r.transports.map(x=>[x.casualty_id,x]));
+  const dl=r.transports.slice().sort((a,b)=>a.delivered_at-b.delivered_at);
+  CS.forEach((c,k)=>{const x=tm[c.id];
+   if(!x||T<x.picked_up_at){const a=k*6.283/CS.length;s+=dot(INC.x+1.4*Math.cos(a),INC.y+1.4*Math.sin(a),c.category);}
+   else if(T>=x.delivered_at){const h=hl(x.hospital_id),n=dl.filter(y=>y.hospital_id==x.hospital_id&&y.delivered_at<=x.delivered_at).length-1;
+    s+=dot(h.x-2+(n%6)*.9,h.y+1.8+Math.floor(n/6)*.9,c.category);}});
+  D.sc.ambulances.forEach((a,k)=>{const p=pos(r,a.id,T);
+   s+=`<rect x="${p[0]-.85+k*.7}" y="${p[1]-.5+k*.7}" width="1.7" height="1" rx=".2" fill="#0b5fff"/><text x="${p[0]+k*.7}" y="${p[1]+.25+k*.7}" font-size=".75" font-weight="700" text-anchor="middle" fill="#fff">${a.id}</text>`;});
+  $("d"+i).innerHTML=s;});}
+function col(i,label){
+ const sc=D.sc,r=D.r[i],tm=Object.fromEntries(r.transports.map(x=>[x.casualty_id,x]));
+ const xs=sc.junctions.map(j=>j.x),ys=sc.junctions.map(j=>j.y),x0=Math.min(...xs)-3,y0=Math.min(...ys)-3,mid=(Math.min(...xs)+Math.max(...xs))/2;
+ const vb=[x0,y0,Math.max(...xs)+3-x0,Math.max(...ys)+3-y0].join(" ");
+ let m=sc.roads.map(d=>`<line x1="${J[d.source].x}" y1="${J[d.source].y}" x2="${J[d.target].x}" y2="${J[d.target].y}" stroke="#b8c2cc" stroke-width=".15"/>`).join("");
+ m+=sc.junctions.map(j=>`<circle cx="${j.x}" cy="${j.y}" r=".2" fill="#99a"/>`).join("");
+ m+=sc.hospitals.map(h=>{const p=J[h.location],right=p.x>mid;return `<rect x="${p.x-.8}" y="${p.y-.8}" width="1.6" height="1.6" fill="#fff" stroke="#17202a" stroke-width=".15"/><text class="lb" text-anchor="${right?"end":"start"}" x="${p.x+(right?-1.1:1.1)}" y="${p.y-.3}" font-size=".9">${h.id} (${h.beds} bed${h.beds==1?"":"s"}${h.specialties.length?", "+h.specialties.join(","):""})</text>`;}).join("");
+ m+=sc.ambulances.map((a,k)=>{const b=J[a.base];return `<path d="M${b.x} ${b.y-.5}L${b.x+.5} ${b.y}L${b.x} ${b.y+.5}L${b.x-.5} ${b.y}Z" fill="#566"/><text class="lb" x="${b.x+.7}" y="${b.y+.3+k*.8}" font-size=".7" fill="#566">${a.id} base</text>`;}).join("");
+ m+=`<circle cx="${INC.x}" cy="${INC.y}" r="2" fill="none" stroke="#d62828" stroke-width=".2"/>`;
+ const chips=CS.map(c=>{const x=tm[c.id],nd=c.needs.length?" needs "+c.needs.join(","):"";
+  return `<div class="chip${x?"":" no"}" style="--c:${C[c.category]}"><b>${c.id}</b> ${c.category}${nd}<br>${x?"to "+x.hospital_id+", waited "+x.waited.toFixed(1)+" min":"not transported"}</div>`;}).join("");
+ $("c"+i).innerHTML=`<h2>${label}</h2><div class="sum">${r.transports.length} transported, ${r.unserved.length} not transported</div><svg viewBox="${vb}">${m}<g id="d${i}"></g></svg><div class="chips">${chips}</div>`;}
+async function load(i){
+ const p=P[i],q=`grid=${p.g}&cell=${p.c}&seed=${p.s}`;
+ document.querySelectorAll("nav button").forEach((b,j)=>b.classList.toggle("on",i==j));
+ run=false;$("play").textContent="Play";
+ try{
+  const[sc,a,b]=await Promise.all([get("/api/scenario?"+q),get(`/api/simulate?${q}&policy=${p.a}`),get(`/api/simulate?${q}&policy=${p.b}`)]);
+  D={p,sc:sc.scenario,r:[a.result,b.result]};
+ }catch(e){$("head").textContent="Could not load: "+e.message;return;}
+ J=Object.fromEntries(D.sc.junctions.map(j=>[j.id,j]));INC=J[D.sc.incident.location];
+ CS=D.sc.casualties.slice().sort((a,b)=>O.indexOf(a.category)-O.indexOf(b.category)||(+a.id.slice(1))-(+b.id.slice(1)));
+ END=Math.max(...D.r.map(r=>r.end_time));$("t").max=END;T=END;
+ const s=D.r.map(st),f=w=>w==null?"no RED transported":w.toFixed(1)+" min",rt=new Set(D.sc.casualties.map(c=>c.reported_at));
+ $("head").textContent=`RED transported: ${s[0].red} of ${s[0].n} (${p.la}) vs ${s[1].red} of ${s[1].n} (${p.lb})`;
+ $("sub").textContent=`Longest RED wait: ${f(s[0].w)} vs ${f(s[1].w)}. All casualties transported: ${s[0].all} vs ${s[1].all} of ${D.sc.casualties.length}. ${p.n}`+(rt.size==1?` All reports arrive at minute ${[...rt][0]}, so "first come" has no real order here.`:"");
+ col(0,p.la);col(1,p.lb);draw();}
+function tick(ts){if(!run)return;T=Math.min(END,T+(ts-last)/1000*END/25);last=ts;draw();
+ if(T>=END){run=false;$("play").textContent="Replay";return;}requestAnimationFrame(tick);}
+$("play").onclick=()=>{if(run){run=false;$("play").textContent="Pause".replace("Pause","Play");return;}
+ if(T>=END)T=0;run=true;$("play").textContent="Pause";last=performance.now();requestAnimationFrame(tick);};
+$("t").oninput=e=>{T=+e.target.value;draw();};
+P.forEach((p,i)=>{const b=document.createElement("button");b.textContent=p.t;b.onclick=()=>load(i);$("nav").appendChild(b);});
+load(0);
+</script>
+</body>
+</html>

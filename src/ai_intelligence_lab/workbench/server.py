@@ -20,6 +20,7 @@ from ai_intelligence_lab.workbench.export import export_csv
 HOST = "127.0.0.1"
 PORT = 8000
 INDEX = Path(__file__).parent / "static" / "index.html"
+DEMO = Path(__file__).parent / "static" / "demo.html"
 SECURITY_POLICY = (
     "default-src 'none'; script-src 'unsafe-inline'; "
     "style-src 'unsafe-inline'; connect-src 'self'"
@@ -32,7 +33,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
-            self._page()
+            self._page(INDEX)
+        elif path == "/demo":
+            self._page(DEMO)
         elif path == "/api/export.csv":
             self._send(*export_csv(self.path))
         elif path.startswith("/api/"):
@@ -42,9 +45,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, "text/plain; charset=utf-8", b"not found")
 
-    def _page(self) -> None:
+    def _page(self, page: Path) -> None:
         try:
-            body = INDEX.read_bytes()
+            body = page.read_bytes()
         except OSError:
             self._send(503, "text/plain; charset=utf-8", b"the page is missing")
             return
