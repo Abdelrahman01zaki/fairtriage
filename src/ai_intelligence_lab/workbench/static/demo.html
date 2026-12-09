@@ -37,11 +37,11 @@ svg{width:100%;height:auto;max-height:52vh;background:#f6f8fa;border-radius:8px}
 <p id="sub"></p>
 <div id="ctl"><button id="play">Play</button><input id="t" type="range" min="0" max="1" step="0.1" value="0"><span id="clock"></span></div>
 <div class="cols"><div class="col" id="c0"></div><div class="col" id="c1"></div></div>
-<p class="note">The map is schematic: straight lines, not the real routes. Ambulances are drawn returning to base between trips. Blue squares are ambulances, dots are casualties.</p>
+<p class="note">The map is schematic: straight lines, not the real routes. Ambulances are drawn returning to base between trips (default return_to_base policy, schematic timing) and stay at the last hospital after the final trip. Blue squares are ambulances, dots are casualties.</p>
 <script>
 const P=[
-{t:"Hard case: scarce beds",g:"plain",c:"b1_a2_w0",s:36,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"1 bed per hospital, so only 3 of 12 can be transported. This is the cell where the benchmark shows its largest gap. This seed is a clear example, stronger than the average."},
-{t:"Normal case: enough beds",g:"plain",c:"b4_a2_w0",s:40,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"4 beds per hospital: everyone is transported under both policies. The waiting times are the same set of numbers, shared out to different people."},
+{t:"Hard case: scarce beds",g:"plain",c:"b1_a2_w0",s:36,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"1 bed per hospital: only 3 of 12 can be transported. Largest gap in the benchmark; this seed is stronger than the average."},
+{t:"Normal case: enough beds",g:"plain",c:"b4_a2_w0",s:40,a:"greedy",b:"greedy_fifo",la:"Triage priority",lb:"First come, first served",n:"4 beds per hospital: everyone is transported. Same waiting times, shared out differently."},
 {t:"Limit of optimal",g:"specialty",c:"b3_a2_w240",s:131,a:"greedy",b:"optimal",la:"Greedy allocator",lb:"Optimal allocator",n:"Optimal transports a burns case that greedy leaves, but here it leaves a RED casualty untransported: it is optimal for each call, not for the whole run."}
 ];
 const O=["RED","YELLOW","GREEN","BLACK"],C={RED:"#d62828",YELLOW:"#e0a800",GREEN:"#2a9d4a",BLACK:"#2b2b2b"};
@@ -95,7 +95,7 @@ async function load(i){
  try{
   const[sc,a,b]=await Promise.all([get("/api/scenario?"+q),get(`/api/simulate?${q}&policy=${p.a}`),get(`/api/simulate?${q}&policy=${p.b}`)]);
   D={p,sc:sc.scenario,r:[a.result,b.result]};
- }catch(e){$("head").textContent="Could not load: "+e.message;return;}
+ }catch(e){$("head").textContent="Server not reachable. Restart the workbench and reload this page.";$("sub").textContent="("+e.message+")";$("c0").innerHTML="";$("c1").innerHTML="";return;}
  J=Object.fromEntries(D.sc.junctions.map(j=>[j.id,j]));INC=J[D.sc.incident.location];
  CS=D.sc.casualties.slice().sort((a,b)=>O.indexOf(a.category)-O.indexOf(b.category)||(+a.id.slice(1))-(+b.id.slice(1)));
  END=Math.max(...D.r.map(r=>r.end_time));$("t").max=END;T=END;
