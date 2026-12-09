@@ -105,6 +105,13 @@ python examples/compare_allocators.py
 
 On Windows with Git Bash, activate with `source .venv/Scripts/activate`.
 
+To see the presenter demo (three preset cases, two policies side by
+side), start the workbench and open `http://127.0.0.1:8000/demo`:
+
+```bash
+python -m ai_intelligence_lab.workbench.server
+```
+
 Checks run by CI on Python 3.11 and 3.13 (Ubuntu 24.04, Ubuntu 26.04
 and Windows):
 
@@ -165,6 +172,8 @@ saved grid results. It uses the standard library only, listens on
 python -m ai_intelligence_lab.workbench.server   # http://127.0.0.1:8000/
 ```
 
+- `/demo` is a presenter page with three preset cases and a schematic
+  map (straight lines, not the real routes). `/` is the analyst page.
 - `/api/scenario`, `/api/simulate` and `/api/trace` take `grid`
   (`plain` or `specialty`), `cell`, `seed` and `policy`. Each value is
   checked against a fixed list. A simulation reply carries the sha256
