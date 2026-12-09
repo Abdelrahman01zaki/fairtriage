@@ -59,7 +59,8 @@ category, because differences between categories are medically intended.
 ## What is implemented
 
 - Domain model: casualties, incidents, hospitals, ambulances, START categories.
-- START classification.
+- START classification, as a separate tested module. The simulation takes
+  each casualty's category as given and does not call it.
 - Dispatch and routing: A* over a road network, nearest available ambulance.
 - Hospital allocation: a greedy allocator and an optimal one (min-cost flow
   with a lexicographic objective, checked against brute force in the tests).
