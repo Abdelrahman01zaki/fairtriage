@@ -69,9 +69,17 @@ and this one 1 to 1000, so the intervals differ in the third decimal.
   patient outcomes (there is no harm model).
 - `error_rate` is per reading. The share of changed categories is larger
   than it, because one wrong reading can change the category.
-- Not checked: a second run giving the same sha256, a run on another machine
-  or Python 3.11, the other 33 cells, the reason the three cells show the
-  same shares of changed categories, and why 965 seeds are usable (very
-  likely seeds without a RED casualty, not counted).
+- Checked: a second run on the same machine gave a byte-identical file
+  (`cmp`), with the same sha256.
+- Checked: in `b1_a2_w60`, 35 seeds have no RED casualty, for seeds 0 to
+  999 and for seeds 1 to 1000, which leaves the 965 usable seeds. The count
+  was made for that cell only.
+- Read in `generate_scenario`, not tested: categories are drawn after the
+  ambulance bases, and the report window only changes report times drawn
+  later. The three cells all have two ambulances, so they very likely hold
+  the same categories for a seed, which would explain their identical
+  shares of changed categories.
+- Not checked: a run on another machine or Python 3.11, and the other 33
+  cells.
 - Not done: separating the effect of RED seen as another category from the
   effect of others seen as RED on the share of RED served.
