@@ -56,7 +56,8 @@ others, 0.066, 0.117 and 0.212 were seen as RED.
 The saved file has sha256
 `d2b8de02b461520d6a65a74d08e448634e521a383f99b6af76a9def6cfc747ae`.
 
-At error rate 0 the means equal the official ones in `data/grid_summary.json`
+At error rate 0 the means equal the official ones in
+`src/ai_intelligence_lab/workbench/data/grid_summary.json`
 (0.637, 0.219, 0.475, each with n 965). The official run used seeds 0 to 999
 and this one 1 to 1000, so the intervals differ in the third decimal.
 
