@@ -1,0 +1,11 @@
+casualties 50 | runs greedy 4.6s optimal 6.7s
+  red_served | n 100 | mean 0.000 [0.000, 0.000] | bootstrap 0.011s
+  red_wait | n 100 | mean -0.002 [-0.007, 0.000] | bootstrap 0.011s
+  black_wait | n 100 | mean -0.039 [-0.116, 0.000] | bootstrap 0.011s
+  total_wait | n 100 | mean -0.223 [-0.669, 0.000] | bootstrap 0.011s
+casualties 100 | runs greedy 7.4s optimal 35.9s
+  red_served | n 100 | mean 0.000 [0.000, 0.000] | bootstrap 0.011s
+  red_wait | n 100 | mean -0.003 [-0.009, 0.000] | bootstrap 0.011s
+  black_wait | n 100 | mean -0.021 [-0.059, 0.000] | bootstrap 0.010s
+  total_wait | n 100 | mean -1.157 [-3.124, 0.012] | bootstrap 0.011s
+done

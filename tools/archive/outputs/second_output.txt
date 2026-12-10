@@ -1,0 +1,11 @@
+greedy_fifo 1000 w0 | median 5.27 max 5.66 seed 2 | again 5.40 5.42 5.42 | total 52
+greedy_stay 1000 w0 | median 4.94 max 5.13 seed 2 | again 5.17 5.17 5.18 | total 49
+greedy_adaptive 1000 w0 | median 4.93 max 5.21 seed 2 | again 5.17 5.25 5.22 | total 49
+optimal_fifo 200 w0 | median 9.23 max 9.79 seed 9 | again 9.82 9.53 9.40 | total 93
+optimal 200 w0 beds5 | median 4.03 max 4.43 seed 2 | again 4.49 4.48 4.44 | total 40
+optimal 200 w0 beds5 stay10 | median 4.22 max 4.46 seed 2 | again 4.51 4.52 4.51 | total 43
+optimal 200 w0 beds10 | median 7.70 max 7.90 seed 2 | again 7.89 7.90 7.95 | total 77
+optimal 200 w0 beds10 stay10 | median 8.41 max 8.57 seed 2 | again 8.58 9.15 8.57 | total 84
+greedy 1000 w0 specialty | median 5.98 max 6.49 seed 2 | again 6.55 6.49 6.51 | total 60
+optimal 200 w0 specialty | median 10.36 max 14.06 seed 8 | again 14.13 14.14 14.06 | total 108
+done

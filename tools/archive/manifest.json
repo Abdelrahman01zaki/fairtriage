@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "purpose": "Historical measurement scripts and outputs behind the numbers in ADR 0016 and the four-metric table. Kept unchanged in content so each number stays linked to the bytes that produced it.",
+  "core_commit_at_archiving": "33a33906c4cfbab4e9e2b83a424d4d180fd7882f",
+  "core_commit_note": "HEAD when this archive was made. It is NOT the commit the measurements ran on (unknown).",
+  "measurement_machine": "i7-1255U, 16 GB RAM, Windows 11 [Version 10.0.26300.9974], Python 3.13.12 (as reported by the owner)",
+  "line_endings_rule": "sha256 values are of the committed bytes (LF). Scripts were copied byte for byte. Outputs had CRLF turned into LF; the raw hash of each scratch original is recorded beside it.",
+  "excluded_from_checks": {
+    "ruff": "pyproject [tool.ruff] extend-exclude (also covers CI)",
+    "mypy": "pyproject [tool.mypy] exclude",
+    "why": "Measured on the scripts: 3 files with ruff format diffs, 3 ruff check errors, 11 mypy --strict errors in 3 files. They were deliberately not fixed, because any edit would cut the link between a number and the code that made it."
+  },
+  "files": [
+    {
+      "path": "scripts/measure_corner.py",
+      "kind": "script",
+      "sha256": "e389645d19880b90968dc400fe81da939a8704cf35889f1a8587c601b833056a",
+      "lines": 96,
+      "copied": "byte for byte"
+    },
+    {
+      "path": "scripts/measure_second.py",
+      "kind": "script",
+      "sha256": "a79a83edc2eeda98db671c0d7bfb9d7e3568d7cc81c06997d8f646c9b654b8c3",
+      "lines": 102,
+      "copied": "byte for byte"
+    },
+    {
+      "path": "scripts/measure_tier.py",
+      "kind": "script",
+      "sha256": "420c1bbff4fe02e25dab752c3cc48e51afe937192a16f4a62e35d4439a2afc5b",
+      "lines": 136,
+      "copied": "byte for byte"
+    },
+    {
+      "path": "scripts/metric_table.py",
+      "kind": "script",
+      "sha256": "41459a8e237e407263eea8d882f87a6d32972fc9860599134eb96a0a4574c608",
+      "lines": 118,
+      "copied": "byte for byte"
+    },
+    {
+      "path": "outputs/corner_output.txt",
+      "kind": "output",
+      "sha256": "4554f9874745004a3a4e48aee1b49f031ea71d91cf88e3712eec4c7dee44a9b2",
+      "lines": 13,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "49b428fd26927a9ddcfefe16efe87eab34b8f6bdc21d9700f45b921964c8b4d0"
+    },
+    {
+      "path": "outputs/second_output.txt",
+      "kind": "output",
+      "sha256": "e01ee028abaed50edb62c815b1b6e6ca2999209b670b38aae9cb3b6b9ae777b3",
+      "lines": 11,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "49c093597e896bb39c4cfc38973e7dae8aba35181d33fbf7124bd5a1d1cc4527"
+    },
+    {
+      "path": "outputs/tier_output.txt",
+      "kind": "output",
+      "sha256": "4ea85391ecdd7dc5aab1ffee1d2206bfca79f6d2d0bb6aa3376ec0d87302ead7",
+      "lines": 11,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "9446edbf3e0b878db53dfe664dfc2592d612df07b3831e4103a54c004d918e79"
+    },
+    {
+      "path": "outputs/scale_after.txt",
+      "kind": "output",
+      "sha256": "b6d0a15330da3c05e5634cf058a0afc3a6e7ec509397e93c510f2e23a9b6dea9",
+      "lines": 11,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "a978a35ae962c29dba87d36f626caf1bf1952414c86cd4a48abda2c167fac5b5"
+    },
+    {
+      "path": "outputs/specialty_output.txt",
+      "kind": "output",
+      "sha256": "c742506231edef1ca4949b6eddbbf5ebd59b46aa7d9a563faa61dc3d34ec10c1",
+      "lines": 5,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "24dcf6b7829942479158f9c31ed596058a4c50b38e6cd951554f69c03195b691"
+    },
+    {
+      "path": "outputs/metric_table_output.txt",
+      "kind": "output",
+      "sha256": "bfb68e5ea8f5991b33fbb0d2e3a3376ddad1c93893084f4a81b8df4844f61fa5",
+      "lines": 156,
+      "copied": "CRLF turned into LF",
+      "scratch_original_raw_sha256": "d259352dfea8d23fbcc11948a3276186d61125fb28980e80efa998f6b451ee02"
+    }
+  ]
+}

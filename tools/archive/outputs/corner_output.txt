@@ -1,0 +1,13 @@
+optimal 100 w0 | median 2.02 p95 2.47 max 2.60 seed 13 | again 1.89 1.94 1.87 | total 62 | peak_MB 3.6
+optimal 100 w0+stay10 | median 1.94 p95 2.74 max 3.72 seed 8 | again 1.75 1.80 1.84 | total 61 | peak_MB 3.6
+optimal 100 stay10 | median 0.80 p95 0.96 max 1.05 seed 2 | again 1.04 1.03 1.02 | total 25 | peak_MB 3.6
+greedy 500 w0 | median 2.10 p95 2.29 max 2.33 seed 2 | again 2.34 2.32 2.34 | total 63 | peak_MB 3.6
+greedy 500 w0+stay10 | median 2.14 p95 2.32 max 2.39 seed 2 | again 2.35 2.33 2.41 | total 64 | peak_MB 3.6
+greedy 500 stay10 | median 1.88 p95 2.03 max 2.10 seed 2 | again 2.07 2.12 2.13 | total 56 | peak_MB 3.6
+greedy 1000 w0 | median 5.19 p95 5.38 max 5.49 seed 2 | again 5.59 5.43 5.43 | total 156 | peak_MB 3.6
+greedy 1000 w0+stay10 | median 5.69 p95 6.03 max 6.16 seed 26 | again 5.92 5.93 5.97 | total 172 | peak_MB 3.6
+greedy 1000 stay10 | median 5.25 p95 5.49 max 5.60 seed 2 | again 5.47 5.44 5.76 | total 157 | peak_MB 3.6
+optimal 200 w0 | median 9.30 p95 9.50 max 9.58 seed 29 | again 9.34 9.34 9.22 | total 279 | peak_MB 3.6
+optimal 200 w0+stay10 | median 9.46 p95 9.66 max 9.68 seed 18 | again 9.42 9.49 9.50 | total 284 | peak_MB 3.6
+optimal 200 stay10 | median 3.85 p95 4.02 max 4.11 seed 2 | again 4.12 4.09 4.16 | total 113 | peak_MB 3.6
+done

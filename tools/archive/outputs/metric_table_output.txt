@@ -1,0 +1,156 @@
+plain: read 72000 records in 1.9 s
+plain red_served: 36 rows in 4.8 s
+plain red_wait: 36 rows in 4.4 s
+plain black_wait: 36 rows in 3.7 s
+plain total_wait: 36 rows in 3.7 s
+specialty: read 144000 records in 3.8 s
+specialty red_served: 108 rows in 11.2 s
+specialty red_wait: 108 rows in 11.1 s
+specialty black_wait: 108 rows in 11.0 s
+specialty total_wait: 108 rows in 11.4 s
+control red_served: checked=144 mismatched=0 missing=0
+plain greedy-greedy_fifo b1_a2_w0   rs 918/0  F | rw 942/1  F | bw   0/562S | tw  70/73 ? TRADE
+plain greedy-greedy_fifo b1_a2_w60  rs 509/0  F | rw 510/0  F | bw   0/217S | tw  76/75 ? TRADE
+plain greedy-greedy_fifo b1_a2_w240 rs 118/0  F | rw 119/0  F | bw   0/79 S | tw  15/24 ? TRADE
+plain greedy-greedy_fifo b1_a3_w0   rs 906/0  F | rw 932/0  F | bw   0/586S | tw  71/70 ? TRADE
+plain greedy-greedy_fifo b1_a3_w60  rs   4/0  F | rw   7/0  F | bw   0/2  ? | tw   0/2  ?
+plain greedy-greedy_fifo b1_a3_w240 rs   0/0  = | rw   2/0  ? | bw   0/0  = | tw   0/1  ?
+plain greedy-greedy_fifo b1_a6_w0   rs 911/0  F | rw 939/0  F | bw   0/561S | tw  66/62 ? TRADE
+plain greedy-greedy_fifo b1_a6_w60  rs   3/0  ? | rw   7/0  F | bw   0/5  S | tw   1/0  ? TRADE
+plain greedy-greedy_fifo b1_a6_w240 rs   1/0  ? | rw   1/0  ? | bw   0/1  ? | tw   0/0  =
+plain greedy-greedy_fifo b2_a2_w0   rs 829/0  F | rw 953/1  F | bw   0/821S | tw  76/62 ? TRADE
+plain greedy-greedy_fifo b2_a2_w60  rs 805/0  F | rw 898/4  F | bw   0/666S | tw  96/110? TRADE
+plain greedy-greedy_fifo b2_a2_w240 rs 413/0  F | rw 533/4  F | bw   2/413S | tw  84/74 ? TRADE
+plain greedy-greedy_fifo b2_a3_w0   rs 811/0  F | rw 947/1  F | bw   0/829S | tw  66/84 ? TRADE
+plain greedy-greedy_fifo b2_a3_w60  rs 784/0  F | rw 826/3  F | bw   0/529S | tw  91/94 ? TRADE
+plain greedy-greedy_fifo b2_a3_w240 rs 138/0  F | rw 183/9  F | bw   2/152S | tw  32/32 ? TRADE
+plain greedy-greedy_fifo b2_a6_w0   rs 822/0  F | rw 950/0  F | bw   0/815S | tw  80/68 ? TRADE
+plain greedy-greedy_fifo b2_a6_w60  rs   1/0  ? | rw   8/0  F | bw   0/10 S | tw   0/3  ? TRADE
+plain greedy-greedy_fifo b2_a6_w240 rs   1/0  ? | rw   3/0  ? | bw   0/4  S | tw   1/0  ?
+plain greedy-greedy_fifo b3_a2_w0   rs 575/0  F | rw 953/1  F | bw   0/924S | tw 121/125? TRADE
+plain greedy-greedy_fifo b3_a2_w60  rs 560/0  F | rw 902/1  F | bw   0/853S | tw 143/156? TRADE
+plain greedy-greedy_fifo b3_a2_w240 rs 469/0  F | rw 736/10 F | bw   9/643S | tw 122/114? TRADE
+plain greedy-greedy_fifo b3_a3_w0   rs 564/0  F | rw 947/1  F | bw   0/926S | tw 136/112? TRADE
+plain greedy-greedy_fifo b3_a3_w60  rs 570/0  F | rw 857/9  F | bw   0/782S | tw 138/133? TRADE
+plain greedy-greedy_fifo b3_a3_w240 rs 226/0  F | rw 393/18 F | bw   8/331S | tw  67/59 ? TRADE
+plain greedy-greedy_fifo b3_a6_w0   rs 592/0  F | rw 948/2  F | bw   0/928S | tw  92/100? TRADE
+plain greedy-greedy_fifo b3_a6_w60  rs 361/0  F | rw 433/6  F | bw   1/337S | tw  77/76 ? TRADE
+plain greedy-greedy_fifo b3_a6_w240 rs   4/0  F | rw   9/0  F | bw   0/10 S | tw   2/0  ? TRADE
+plain greedy-greedy_fifo b4_a2_w0   rs   0/0  = | rw 953/1  F | bw   3/952S | tw 151/125? TRADE
+plain greedy-greedy_fifo b4_a2_w60  rs   0/0  = | rw 900/2  F | bw   6/904S | tw 145/149? TRADE
+plain greedy-greedy_fifo b4_a2_w240 rs   0/0  = | rw 725/20 F | bw   8/722S | tw 112/114? TRADE
+plain greedy-greedy_fifo b4_a3_w0   rs   0/0  = | rw 944/4  F | bw   3/953S | tw 119/137? TRADE
+plain greedy-greedy_fifo b4_a3_w60  rs   0/0  = | rw 851/11 F | bw  12/854S | tw 133/152? TRADE
+plain greedy-greedy_fifo b4_a3_w240 rs   0/0  = | rw 415/53 F | bw  30/407S | tw  63/53 ? TRADE
+plain greedy-greedy_fifo b4_a6_w0   rs   0/0  = | rw 948/2  F | bw  13/940S | tw 134/130? TRADE
+plain greedy-greedy_fifo b4_a6_w60  rs   0/0  = | rw 493/40 F | bw  48/488S | tw  90/83 ? TRADE
+plain greedy-greedy_fifo b4_a6_w240 rs   0/0  = | rw  14/1  F | bw   1/16 ? | tw   0/1  ?
+speci greedy-greedy_fifo b1_a2_w0   rs 881/0  F | rw 926/2  F | bw   0/560S | tw 152/144? TRADE
+speci greedy-greedy_fifo b1_a2_w60  rs 475/0  F | rw 476/0  F | bw   0/208S | tw  63/62 ? TRADE
+speci greedy-greedy_fifo b1_a2_w240 rs 105/0  F | rw 106/0  F | bw   0/68 S | tw  13/19 ? TRADE
+speci greedy-greedy_fifo b1_a3_w0   rs 878/0  F | rw 925/0  F | bw   0/588S | tw  76/77 ? TRADE
+speci greedy-greedy_fifo b1_a3_w60  rs   2/0  ? | rw   4/0  F | bw   0/2  ? | tw   0/2  ?
+speci greedy-greedy_fifo b1_a3_w240 rs   0/0  = | rw   2/0  ? | bw   0/1  ? | tw   0/1  ?
+speci greedy-greedy_fifo b1_a6_w0   rs 879/0  F | rw 925/0  F | bw   0/552S | tw  67/64 ? TRADE
+speci greedy-greedy_fifo b1_a6_w60  rs   1/0  ? | rw   4/0  ? | bw   0/3  ? | tw   2/0  ?
+speci greedy-greedy_fifo b1_a6_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci greedy-greedy_fifo b2_a2_w0   rs 813/0  F | rw 953/1  F | bw   0/820S | tw 268/251? TRADE
+speci greedy-greedy_fifo b2_a2_w60  rs 693/0  F | rw 854/3  F | bw   1/656S | tw 167/150? TRADE
+speci greedy-greedy_fifo b2_a2_w240 rs 314/0  F | rw 439/5  F | bw   4/358S | tw  90/79 ? TRADE
+speci greedy-greedy_fifo b2_a3_w0   rs 791/0  F | rw 946/0  F | bw   6/813S | tw 234/237? TRADE
+speci greedy-greedy_fifo b2_a3_w60  rs 650/0  F | rw 732/8  F | bw   0/494S | tw  93/112? TRADE
+speci greedy-greedy_fifo b2_a3_w240 rs  98/0  F | rw 148/8  F | bw   4/117S | tw  29/29 ? TRADE
+speci greedy-greedy_fifo b2_a6_w0   rs 791/0  F | rw 943/0  F | bw   0/809S | tw  78/76 ? TRADE
+speci greedy-greedy_fifo b2_a6_w60  rs   2/0  ? | rw   9/0  F | bw   0/9  S | tw   2/2  ? TRADE
+speci greedy-greedy_fifo b2_a6_w240 rs   0/0  = | rw   2/0  ? | bw   0/1  ? | tw   2/0  ?
+speci greedy-greedy_fifo b3_a2_w0   rs 564/0  F | rw 952/2  F | bw   9/915S | tw 338/351? TRADE
+speci greedy-greedy_fifo b3_a2_w60  rs 483/0  F | rw 880/4  F | bw   9/824S | tw 281/287? TRADE
+speci greedy-greedy_fifo b3_a2_w240 rs 336/0  F | rw 621/11 F | bw  11/573S | tw 170/182? TRADE
+speci greedy-greedy_fifo b3_a3_w0   rs 545/0  F | rw 947/1  F | bw  13/908S | tw 363/329? TRADE
+speci greedy-greedy_fifo b3_a3_w60  rs 444/0  F | rw 794/17 F | bw  11/734S | tw 215/216? TRADE
+speci greedy-greedy_fifo b3_a3_w240 rs 158/0  F | rw 304/18 F | bw  14/267S | tw  74/72 ? TRADE
+speci greedy-greedy_fifo b3_a6_w0   rs 562/0  F | rw 945/3  F | bw  12/902S | tw 321/269? TRADE
+speci greedy-greedy_fifo b3_a6_w60  rs 251/0  F | rw 357/9  F | bw   4/296S | tw  63/60 ? TRADE
+speci greedy-greedy_fifo b3_a6_w240 rs   4/0  F | rw   7/0  F | bw   0/5  S | tw   2/2  ? TRADE
+speci greedy-greedy_fifo b4_a2_w0   rs 217/0  F | rw 952/2  F | bw  12/933S | tw 410/430? TRADE
+speci greedy-greedy_fifo b4_a2_w60  rs 175/0  F | rw 888/3  F | bw  22/865S | tw 363/372? TRADE
+speci greedy-greedy_fifo b4_a2_w240 rs  80/0  F | rw 665/16 F | bw  23/652S | tw 234/279? TRADE
+speci greedy-greedy_fifo b4_a3_w0   rs 206/0  F | rw 944/4  F | bw  22/922S | tw 430/405? TRADE
+speci greedy-greedy_fifo b4_a3_w60  rs 107/0  F | rw 826/9  F | bw  33/789S | tw 328/339? TRADE
+speci greedy-greedy_fifo b4_a3_w240 rs  23/0  F | rw 341/43 F | bw  36/341S | tw 128/131? TRADE
+speci greedy-greedy_fifo b4_a6_w0   rs 228/0  F | rw 948/2  F | bw  22/920S | tw 406/415? TRADE
+speci greedy-greedy_fifo b4_a6_w60  rs  38/0  F | rw 431/37 F | bw  33/402S | tw 107/129? TRADE
+speci greedy-greedy_fifo b4_a6_w240 rs   1/0  ? | rw  12/2  F | bw   0/11 S | tw   3/2  ? TRADE
+speci optimal-optimal_fifo b1_a2_w0   rs 901/0  F | rw 931/1  F | bw   0/560S | tw 157/197S TRADE
+speci optimal-optimal_fifo b1_a2_w60  rs 475/0  F | rw 476/0  F | bw   0/208S | tw  63/62 ? TRADE
+speci optimal-optimal_fifo b1_a2_w240 rs 105/0  F | rw 106/0  F | bw   0/68 S | tw  13/19 ? TRADE
+speci optimal-optimal_fifo b1_a3_w0   rs 900/0  F | rw 930/0  F | bw   0/588S | tw  73/77 ? TRADE
+speci optimal-optimal_fifo b1_a3_w60  rs   2/0  ? | rw   4/0  F | bw   0/2  ? | tw   0/2  ?
+speci optimal-optimal_fifo b1_a3_w240 rs   0/0  = | rw   2/0  ? | bw   0/1  ? | tw   0/1  ?
+speci optimal-optimal_fifo b1_a6_w0   rs 895/0  F | rw 932/0  F | bw   0/552S | tw  69/63 ? TRADE
+speci optimal-optimal_fifo b1_a6_w60  rs   1/0  ? | rw   4/0  ? | bw   0/3  ? | tw   2/0  ?
+speci optimal-optimal_fifo b1_a6_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-optimal_fifo b2_a2_w0   rs 832/0  F | rw 953/1  F | bw   0/824S | tw 298/391S TRADE
+speci optimal-optimal_fifo b2_a2_w60  rs 701/0  F | rw 854/3  F | bw   1/655S | tw 173/190? TRADE
+speci optimal-optimal_fifo b2_a2_w240 rs 319/0  F | rw 443/6  F | bw   5/360S | tw 103/92 ? TRADE
+speci optimal-optimal_fifo b2_a3_w0   rs 815/0  F | rw 947/0  F | bw   1/817S | tw 253/367S TRADE
+speci optimal-optimal_fifo b2_a3_w60  rs 657/0  F | rw 734/8  F | bw   0/494S | tw  93/121S TRADE
+speci optimal-optimal_fifo b2_a3_w240 rs 103/0  F | rw 153/8  F | bw   4/117S | tw  30/30 ? TRADE
+speci optimal-optimal_fifo b2_a6_w0   rs 812/0  F | rw 949/0  F | bw   0/812S | tw  74/70 ? TRADE
+speci optimal-optimal_fifo b2_a6_w60  rs   2/0  ? | rw   9/0  F | bw   0/9  S | tw   2/2  ? TRADE
+speci optimal-optimal_fifo b2_a6_w240 rs   0/0  = | rw   2/0  ? | bw   0/1  ? | tw   2/0  ?
+speci optimal-optimal_fifo b3_a2_w0   rs 575/0  F | rw 951/3  F | bw   2/927S | tw 352/484S TRADE
+speci optimal-optimal_fifo b3_a2_w60  rs 525/0  F | rw 891/3  F | bw   8/836S | tw 326/389? TRADE
+speci optimal-optimal_fifo b3_a2_w240 rs 346/0  F | rw 631/11 F | bw  11/581S | tw 194/212? TRADE
+speci optimal-optimal_fifo b3_a3_w0   rs 558/0  F | rw 946/2  F | bw   2/926S | tw 363/466S TRADE
+speci optimal-optimal_fifo b3_a3_w60  rs 445/0  F | rw 793/17 F | bw   6/740S | tw 226/265S TRADE
+speci optimal-optimal_fifo b3_a3_w240 rs 162/0  F | rw 309/20 F | bw  13/270S | tw  75/78 ? TRADE
+speci optimal-optimal_fifo b3_a6_w0   rs 573/0  F | rw 948/2  F | bw   1/921S | tw 323/403S TRADE
+speci optimal-optimal_fifo b3_a6_w60  rs 251/0  F | rw 357/9  F | bw   4/296S | tw  63/60 ? TRADE
+speci optimal-optimal_fifo b3_a6_w240 rs   4/0  F | rw   7/0  F | bw   0/5  S | tw   2/1  ? TRADE
+speci optimal-optimal_fifo b4_a2_w0   rs  59/0  F | rw 952/2  F | bw  14/950S | tw 511/420F TRADE
+speci optimal-optimal_fifo b4_a2_w60  rs  85/1  F | rw 896/3  F | bw  25/889S | tw 459/400F TRADE
+speci optimal-optimal_fifo b4_a2_w240 rs  50/2  F | rw 672/18 F | bw  23/667S | tw 269/288? TRADE
+speci optimal-optimal_fifo b4_a3_w0   rs  56/0  F | rw 945/3  F | bw  23/940S | tw 521/416F TRADE
+speci optimal-optimal_fifo b4_a3_w60  rs  79/0  F | rw 838/8  F | bw  34/812S | tw 401/353? TRADE
+speci optimal-optimal_fifo b4_a3_w240 rs  15/0  F | rw 347/43 F | bw  37/347S | tw 137/126? TRADE
+speci optimal-optimal_fifo b4_a6_w0   rs  59/0  F | rw 948/2  F | bw  26/937S | tw 499/401F TRADE
+speci optimal-optimal_fifo b4_a6_w60  rs  23/1  F | rw 431/39 F | bw  33/412S | tw  96/117? TRADE
+speci optimal-optimal_fifo b4_a6_w240 rs   0/0  = | rw  12/2  F | bw   0/11 S | tw   2/2  ? TRADE
+speci optimal-greedy b1_a2_w0   rs  72/0  F | rw  72/0  F | bw   0/0  = | tw   9/60 S TRADE
+speci optimal-greedy b1_a2_w60  rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b1_a2_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b1_a3_w0   rs  64/0  F | rw  64/0  F | bw   0/0  = | tw   3/7  ?
+speci optimal-greedy b1_a3_w60  rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b1_a3_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b1_a6_w0   rs  66/0  F | rw  66/0  F | bw   0/0  = | tw   4/1  ?
+speci optimal-greedy b1_a6_w60  rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b1_a6_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b2_a2_w0   rs  92/0  F | rw  93/31 F | bw   0/48 S | tw  59/175? TRADE
+speci optimal-greedy b2_a2_w60  rs  22/0  F | rw  24/10 F | bw   0/3  ? | tw  11/57 S TRADE
+speci optimal-greedy b2_a2_w240 rs   6/0  F | rw   6/11 F | bw   5/6  ? | tw  11/24 ?
+speci optimal-greedy b2_a3_w0   rs  85/0  F | rw  85/4  F | bw   0/53 S | tw  40/156S TRADE
+speci optimal-greedy b2_a3_w60  rs  17/0  F | rw  17/6  F | bw   0/1  ? | tw   2/19 ?
+speci optimal-greedy b2_a3_w240 rs   3/0  ? | rw   6/0  F | bw   1/3  ? | tw   5/1  F
+speci optimal-greedy b2_a6_w0   rs  94/0  F | rw  94/0  F | bw   0/58 S | tw  20/15 ? TRADE
+speci optimal-greedy b2_a6_w60  rs   0/0  = | rw   0/0  = | bw   1/0  ? | tw   1/0  ?
+speci optimal-greedy b2_a6_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b3_a2_w0   rs  33/0  F | rw  52/81 F | bw   3/267S | tw 115/194F TRADE
+speci optimal-greedy b3_a2_w60  rs  67/0  F | rw  76/42 F | bw   2/160S | tw  77/158F TRADE
+speci optimal-greedy b3_a2_w240 rs  21/1  F | rw  31/15 F | bw   5/44 S | tw  45/52 F TRADE
+speci optimal-greedy b3_a3_w0   rs  42/0  F | rw  44/32 F | bw   4/271S | tw 108/202F TRADE
+speci optimal-greedy b3_a3_w60  rs  15/0  F | rw  15/6  F | bw   0/60 S | tw  29/67 F TRADE
+speci optimal-greedy b3_a3_w240 rs   5/1  ? | rw   7/4  ? | bw   3/9  ? | tw  13/13 ?
+speci optimal-greedy b3_a6_w0   rs  42/0  F | rw  42/0  F | bw   3/261S | tw  92/171F TRADE
+speci optimal-greedy b3_a6_w60  rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   0/0  =
+speci optimal-greedy b3_a6_w240 rs   0/0  = | rw   0/1  ? | bw   1/0  ? | tw   1/0  ?
+speci optimal-greedy b4_a2_w0   rs  12/0  F | rw  35/122F | bw 287/178F | tw 481/1  F
+speci optimal-greedy b4_a2_w60  rs  47/0  F | rw  61/68 F | bw 171/208F | tw 412/0  F
+speci optimal-greedy b4_a2_w240 rs  20/0  F | rw  32/30 F | bw  78/65 F | tw 174/0  F
+speci optimal-greedy b4_a3_w0   rs  16/0  F | rw  29/62 F | bw 286/164F | tw 468/0  F
+speci optimal-greedy b4_a3_w60  rs  51/0  F | rw  56/21 F | bw 116/151F | tw 310/0  F
+speci optimal-greedy b4_a3_w240 rs   6/0  F | rw   9/6  F | bw  27/21 F | tw  58/0  F
+speci optimal-greedy b4_a6_w0   rs  14/0  F | rw  14/1  F | bw 292/154F | tw 477/0  F
+speci optimal-greedy b4_a6_w60  rs   8/0  F | rw   8/3  F | bw  41/32 F | tw  94/0  F
+speci optimal-greedy b4_a6_w240 rs   0/0  = | rw   0/0  = | bw   0/0  = | tw   1/0  ?
+rows=144 trade_rows=104

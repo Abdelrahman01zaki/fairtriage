@@ -24,6 +24,7 @@ addopts = ["--import-mode=importlib"]
 [tool.ruff]
 line-length = 88
 src = ["src"]
+extend-exclude = ["tools/archive"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
@@ -35,3 +36,4 @@ known-first-party = ["fairtriage_api"]
 strict = true
 python_version = "3.11"
 files = ["src"]
+exclude = ["^tools/archive/"]
