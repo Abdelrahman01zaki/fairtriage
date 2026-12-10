@@ -11,14 +11,15 @@ allocator decides all of them together, so it can send an urgent demand to a
 farther place to keep the only suitable place free for a demand that has no
 other.
 
-It is a min-cost flow, solved exactly with fractions so that no rounding can
-change the order of the goals. Each placed demand earns a reward larger than
+It is a min-cost flow, solved exactly in integers: every cost is multiplied by
+one common number that makes them all whole, so no rounding can change the order
+of the goals. Each placed demand earns a reward larger than
 everything that could be gained below it, so the cheapest flow is also the best
 answer by the order above. Ties are broken by the order in which demands and
 resources are given, so the same problem always gives the same allocation.
 """
 
-from fractions import Fraction
+import math
 
 from ai_intelligence_lab.allocation.greedy import _why_not
 from ai_intelligence_lab.allocation.model import (
@@ -42,21 +43,22 @@ def optimal_allocate(problem: AllocationProblem) -> Allocation:
             if resource.capacity and cost is not None and resource.can_serve(demand):
                 pairs.append((d, r, cost))
 
-    reward = _rewards(problem, pairs)
+    prices, one = _whole_prices(pairs)
+    reward = _rewards(problem, pairs, prices, one)
     source = 0
     first_resource = 1 + len(demands)
     sink = first_resource + len(resources)
     network = _Network(sink + 1)
 
     for d in range(len(demands)):
-        network.add(source, 1 + d, 1, Fraction(0))
+        network.add(source, 1 + d, 1, 0)
     edges: list[tuple[int, int, float, int]] = []
-    for d, r, cost in pairs:
-        price = Fraction(cost) - reward[demands[d].priority]
+    for (d, r, cost), whole in zip(pairs, prices, strict=True):
+        price = whole - reward[demands[d].priority]
         edge = network.add(1 + d, first_resource + r, 1, price)
         edges.append((d, r, cost, edge))
     for r, resource in enumerate(resources):
-        network.add(first_resource + r, sink, resource.capacity, Fraction(0))
+        network.add(first_resource + r, sink, resource.capacity, 0)
 
     network.push_while_cheaper(source, sink)
 
@@ -78,20 +80,29 @@ def optimal_allocate(problem: AllocationProblem) -> Allocation:
     return Allocation(placements, unplaced)
 
 
-def _rewards(problem: AllocationProblem, pairs: list[_Pair]) -> dict[int, Fraction]:
+def _whole_prices(pairs: list[_Pair]) -> tuple[list[int], int]:
+    """Each pair's cost as an exact integer, and the integer that stands for 1."""
+    ratios = [cost.as_integer_ratio() for _, _, cost in pairs]
+    one = math.lcm(*(bottom for _, bottom in ratios))
+    return [top * (one // bottom) for top, bottom in ratios], one
+
+
+def _rewards(
+    problem: AllocationProblem, pairs: list[_Pair], prices: list[int], one: int
+) -> dict[int, int]:
     """A reward per priority, each larger than all that the lower ones can give."""
-    worst: dict[int, Fraction] = {}
-    for d, _, cost in pairs:
-        worst[d] = max(worst.get(d, Fraction(0)), Fraction(cost))
+    worst: dict[int, int] = {}
+    for (d, _, _), price in zip(pairs, prices, strict=True):
+        worst[d] = max(worst.get(d, 0), price)
     # No answer can cost this much, so cost never outweighs a placement.
-    ceiling = Fraction(1) + sum(worst.values(), Fraction(0))
+    ceiling = one + sum(worst.values())
 
     count: dict[int, int] = {}
     for demand in problem.demands:
         count[demand.priority] = count.get(demand.priority, 0) + 1
 
-    reward: dict[int, Fraction] = {}
-    below = Fraction(0)
+    reward: dict[int, int] = {}
+    below = 0
     for priority in sorted(count, reverse=True):
         reward[priority] = below + ceiling
         below += count[priority] * reward[priority]
@@ -106,9 +117,9 @@ class _Network:
         self._out: list[list[int]] = [[] for _ in range(size)]
         self._to: list[int] = []
         self._room: list[int] = []
-        self._price: list[Fraction] = []
+        self._price: list[int] = []
 
-    def add(self, tail: int, head: int, room: int, price: Fraction) -> int:
+    def add(self, tail: int, head: int, room: int, price: int) -> int:
         edge = len(self._to)
         self._out[tail].append(edge)
         self._to.append(head)
@@ -138,10 +149,10 @@ class _Network:
                 self._room[edge ^ 1] += 1
                 node = self._to[edge ^ 1]
 
-    def _cheapest_paths(self, source: int) -> tuple[list[Fraction | None], list[int]]:
-        dist: list[Fraction | None] = [None] * self._size
+    def _cheapest_paths(self, source: int) -> tuple[list[int | None], list[int]]:
+        dist: list[int | None] = [None] * self._size
         came = [-1] * self._size
-        dist[source] = Fraction(0)
+        dist[source] = 0
         for _ in range(self._size):
             changed = False
             for node in range(self._size):

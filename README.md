@@ -35,7 +35,7 @@ decision.
 | Search: BFS, DFS, UCS, greedy best-first, A* | `algorithms/search/` |
 | Constraint satisfaction: backtracking with named constraints | `algorithms/csp/`, `environments/timetable.py` |
 | Route finding for ambulances on a road network | `fairtriage/dispatch/routing.py` |
-| Greedy allocation, and exact optimization (min-cost flow in exact fractions, checked against brute force) | `allocation/` |
+| Greedy allocation, and exact optimization (min-cost flow in exact integer arithmetic, checked against brute force) | `allocation/` |
 | Discrete-event simulation | `simulation/event_queue.py`, `fairtriage/simulation/` |
 | Evaluation: fairness metrics, paired comparison with a bootstrap interval | `fairtriage/fairness/`, `fairtriage/benchmark/stats.py` |
 
