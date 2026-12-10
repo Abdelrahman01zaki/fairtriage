@@ -41,11 +41,17 @@ def test_base_policy_equals_the_official_triage_records(
     assert mine == official
 
 
-def test_summarize_gives_one_row_per_comparison_and_cell(
+def test_summarize_keeps_the_existing_output_shape(
     records: tuple[RunRecord, ...],
 ) -> None:
     rows = gr.summarize(records, min_pairs=1)
+    table = gr.format_table(rows)
+
     assert len(rows) == len(gr.COMPARISONS) * len(grid_specs())
+    assert table.splitlines()[0] == (
+        "comparison | cell | n mean low high share_pos share_neg"
+    )
+    assert len(table.splitlines()) == len(rows) + 1
 
 
 def test_an_existing_output_file_is_not_overwritten(tmp_path: Path) -> None:

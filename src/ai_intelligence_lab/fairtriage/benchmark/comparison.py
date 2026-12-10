@@ -43,6 +43,39 @@ def category_horizon_wait(category: TriageCategory) -> Metric:
     return measure
 
 
+def category_gini(category: TriageCategory) -> Metric:
+    """Transported-only wait Gini for ``category``, or None if undefined.
+
+    The stored Gini predates the benchmark record, so use ``transported`` as
+    the validity guard. This also handles historical rows that stored 0.0 for
+    fewer than two observations.
+    """
+
+    def measure(record: RunRecord) -> float | None:
+        for item in record.categories:
+            if item.category is category:
+                return item.gini if item.transported >= 2 else None
+        return None
+
+    return measure
+
+
+def category_horizon_gini(category: TriageCategory) -> Metric:
+    """Horizon-capped wait Gini for all of ``category``'s casualties.
+
+    Returns None when the category is absent or fewer than two horizon waits
+    were recorded.
+    """
+
+    def measure(record: RunRecord) -> float | None:
+        for item in record.horizon_waits:
+            if item.category is category:
+                return item.gini if item.count >= 2 else None
+        return None
+
+    return measure
+
+
 def total_horizon_wait(record: RunRecord) -> float | None:
     """Total wait of every casualty, clock stopped at the run's horizon.
 
@@ -56,6 +89,11 @@ def total_horizon_wait(record: RunRecord) -> float | None:
 
 DEFAULT_METRIC = "red_served"
 METRIC_NAMES = (DEFAULT_METRIC, "red_wait", "black_wait", "total_wait")
+GRID_METRIC_NAMES = (
+    METRIC_NAMES
+    + tuple(f"{category.name.lower()}_gini" for category in TriageCategory)
+    + tuple(f"{category.name.lower()}_horizon_gini" for category in TriageCategory)
+)
 
 
 def metric_by_name(name: str) -> Metric:
@@ -68,7 +106,13 @@ def metric_by_name(name: str) -> Metric:
         return category_horizon_wait(TriageCategory.BLACK)
     if name == "total_wait":
         return total_horizon_wait
-    raise ValueError(f"unknown metric {name!r}; choose from {METRIC_NAMES}")
+    for category in TriageCategory:
+        category_name = category.name.lower()
+        if name == f"{category_name}_gini":
+            return category_gini(category)
+        if name == f"{category_name}_horizon_gini":
+            return category_horizon_gini(category)
+    raise ValueError(f"unknown metric {name!r}; choose from {GRID_METRIC_NAMES}")
 
 
 def paired_values(

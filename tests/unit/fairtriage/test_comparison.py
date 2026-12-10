@@ -1,6 +1,7 @@
 import pytest
 
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    category_gini,
     category_served_fraction,
     paired_differences,
 )
@@ -10,6 +11,36 @@ from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
 
 RED = category_served_fraction(TriageCategory.RED)
 BLACK = category_served_fraction(TriageCategory.BLACK)
+
+
+def record_with_category(row):
+    return RunRecord(SCHEMA_VERSION, "s", "h", 0, "p", 0, 0, 1.0, (row,))
+
+
+def test_category_gini_is_none_when_the_category_is_absent():
+    record = record_with_category(
+        CategoryFairness(TriageCategory.RED, 2, 0, 1.0, 1.0, 1.0, 0.0)
+    )
+
+    assert category_gini(TriageCategory.BLACK)(record) is None
+
+
+@pytest.mark.parametrize(
+    ("transported", "stored_gini"),
+    [(0, None), (1, None), (1, 0.0)],
+)
+def test_category_gini_is_none_with_fewer_than_two_transports(transported, stored_gini):
+    row = CategoryFairness(
+        TriageCategory.RED, transported, 0, None, None, None, stored_gini
+    )
+
+    assert category_gini(TriageCategory.RED)(record_with_category(row)) is None
+
+
+def test_category_gini_returns_the_stored_value_for_two_or_more_transports():
+    row = CategoryFairness(TriageCategory.RED, 3, 0, 2.0, 2.0, 3.0, 0.375)
+
+    assert category_gini(TriageCategory.RED)(record_with_category(row)) == 0.375
 
 
 def record(seed, policy, moved, left, spec="s", spec_hash="h"):

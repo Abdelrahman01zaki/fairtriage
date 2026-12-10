@@ -26,7 +26,7 @@ from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.allocation.optimal import optimal_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
     DEFAULT_METRIC,
-    METRIC_NAMES,
+    GRID_METRIC_NAMES,
     metric_by_name,
     paired_differences,
 )
@@ -197,7 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     read = commands.add_parser("summarize", help="summarize a saved run")
     read.add_argument("path", type=Path)
     read.add_argument("--min-pairs", type=int, default=100)
-    read.add_argument("--metric", choices=METRIC_NAMES, default=DEFAULT_METRIC)
+    read.add_argument("--metric", choices=GRID_METRIC_NAMES, default=DEFAULT_METRIC)
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args.out, args.seeds, args.stay_minutes)

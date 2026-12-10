@@ -5,6 +5,7 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
     TRIAGE,
     cell_name,
     file_digest,
+    format_table,
     grid_specs,
     main,
     run_grid,
@@ -37,10 +38,13 @@ def test_every_cell_runs_both_policies_on_every_seed(records):
     assert {r.policy_name for r in records} == {TRIAGE, FIRST_COME}
 
 
-def test_summarize_gives_one_row_per_cell(records):
+def test_summarize_gives_one_row_per_cell_with_the_existing_output_shape(records):
     rows = summarize(records, min_pairs=1)
+    table = format_table(rows)
 
     assert [row.cell for row in rows] == list(grid_specs())
+    assert table.splitlines()[0] == "cell | n mean low high share_pos share_neg"
+    assert len(table.splitlines()) == len(grid_specs()) + 1
 
 
 def test_run_then_summarize_through_the_command_line(tmp_path, capsys):

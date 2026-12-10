@@ -8,7 +8,10 @@ properties of horizon_fairness as seen through the runner.
 import pytest
 
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
-from ai_intelligence_lab.fairtriage.benchmark.comparison import category_horizon_wait
+from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    category_horizon_gini,
+    category_horizon_wait,
+)
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.runner import DEFAULT_HORIZON, run_once
@@ -22,6 +25,31 @@ _GREEDY = Policy("greedy", greedy_allocate)
 
 def _record(horizon_waits=()):
     return RunRecord(SCHEMA_VERSION, "s", "h", 1, "p", 0, 0, 1.0, (), horizon_waits)
+
+
+def test_category_horizon_gini_is_none_when_the_category_is_absent():
+    waits = (HorizonWaits(TriageCategory.RED, 2, 7.5, 0.1),)
+
+    assert category_horizon_gini(TriageCategory.BLACK)(_record(waits)) is None
+
+
+def test_category_horizon_gini_is_none_without_legacy_horizon_data():
+    assert category_horizon_gini(TriageCategory.RED)(_record()) is None
+
+
+@pytest.mark.parametrize("count, stored_gini", [(0, 0.0), (1, None), (1, 0.0)])
+def test_category_horizon_gini_is_none_with_fewer_than_two_observations(
+    count, stored_gini
+):
+    waits = (HorizonWaits(TriageCategory.RED, count, 7.5, stored_gini),)
+
+    assert category_horizon_gini(TriageCategory.RED)(_record(waits)) is None
+
+
+def test_category_horizon_gini_returns_the_stored_value_with_two_observations():
+    waits = (HorizonWaits(TriageCategory.RED, 2, 7.5, 0.375),)
+
+    assert category_horizon_gini(TriageCategory.RED)(_record(waits)) == 0.375
 
 
 def test_category_horizon_wait_reads_the_stored_mean():

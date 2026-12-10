@@ -2,17 +2,56 @@ from types import SimpleNamespace
 
 import pytest
 
-from ai_intelligence_lab.fairtriage.benchmark import grid, grid_specialty
+from ai_intelligence_lab.fairtriage.benchmark import (
+    grid,
+    grid_repositioning,
+    grid_specialty,
+)
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    DEFAULT_METRIC,
+    GRID_METRIC_NAMES,
     METRIC_NAMES,
     metric_by_name,
     paired_differences,
     total_horizon_wait,
 )
-from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
+from ai_intelligence_lab.fairtriage.benchmark.records import (
+    SCHEMA_VERSION,
+    RunRecord,
+    spec_hash,
+)
 from ai_intelligence_lab.fairtriage.benchmark.storage import read_records
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.fairness.metrics import (
+    CategoryFairness,
+    HorizonWaits,
+)
 
 GRIDS = [grid, grid_specialty]
+GRID_MODULES = [grid, grid_specialty, grid_repositioning]
+
+
+def _gini_record():
+    categories = tuple(
+        CategoryFairness(category, 2, 0, 1.0, 1.0, 1.0, (index + 1) / 10)
+        for index, category in enumerate(TriageCategory)
+    )
+    horizon_waits = tuple(
+        HorizonWaits(category, 2, 1.0, (index + 1) / 100)
+        for index, category in enumerate(TriageCategory)
+    )
+    return RunRecord(
+        SCHEMA_VERSION,
+        "s",
+        "h",
+        0,
+        "p",
+        8,
+        0,
+        1.0,
+        categories,
+        horizon_waits,
+    )
 
 
 def _record(*pairs):
@@ -29,11 +68,71 @@ def test_total_horizon_wait_is_none_without_horizon_waits():
     assert total_horizon_wait(_record()) is None
 
 
-def test_every_metric_name_resolves_and_an_unknown_one_is_rejected():
-    for name in METRIC_NAMES:
+def test_grid_metric_registry_preserves_core_names_and_default():
+    gini_names = tuple(f"{category.name.lower()}_gini" for category in TriageCategory)
+    horizon_gini_names = tuple(
+        f"{category.name.lower()}_horizon_gini" for category in TriageCategory
+    )
+
+    assert METRIC_NAMES == ("red_served", "red_wait", "black_wait", "total_wait")
+    assert METRIC_NAMES + gini_names + horizon_gini_names == GRID_METRIC_NAMES
+    assert DEFAULT_METRIC == "red_served"
+
+
+def test_all_eight_gini_metric_selectors_resolve_to_their_category():
+    record = _gini_record()
+
+    for index, category in enumerate(TriageCategory):
+        category_name = category.name.lower()
+        assert metric_by_name(f"{category_name}_gini")(record) == (index + 1) / 10
+        assert (
+            metric_by_name(f"{category_name}_horizon_gini")(record) == (index + 1) / 100
+        )
+
+
+def test_every_grid_metric_name_resolves_and_an_unknown_one_is_rejected():
+    for name in GRID_METRIC_NAMES:
         assert callable(metric_by_name(name))
     with pytest.raises(ValueError, match="unknown metric"):
         metric_by_name("nope")
+
+
+@pytest.mark.parametrize("module", GRID_MODULES)
+@pytest.mark.parametrize("name", GRID_METRIC_NAMES)
+def test_each_grid_cli_accepts_every_registered_metric(module, name, monkeypatch):
+    selected = []
+    monkeypatch.setattr(module, "read_records", lambda path: ())
+    monkeypatch.setattr(
+        module,
+        "summarize",
+        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC: (
+            selected.append(metric) or ()
+        ),
+    )
+    monkeypatch.setattr(module, "format_table", lambda rows: "table")
+
+    assert module.main(["summarize", "saved.jsonl", "--metric", name]) == 0
+    assert selected == [name]
+
+
+@pytest.mark.parametrize("module", GRID_MODULES)
+def test_grid_cli_default_summary_metric_and_output_are_unchanged(
+    module, monkeypatch, capsys
+):
+    selected = []
+    monkeypatch.setattr(module, "read_records", lambda path: ())
+    monkeypatch.setattr(
+        module,
+        "summarize",
+        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC: (
+            selected.append(metric) or ()
+        ),
+    )
+    monkeypatch.setattr(module, "format_table", lambda rows: "legacy table")
+
+    assert module.main(["summarize", "saved.jsonl"]) == 0
+    assert selected == [DEFAULT_METRIC]
+    assert capsys.readouterr().out == "legacy table\n"
 
 
 @pytest.mark.parametrize("module", GRIDS)

@@ -7,6 +7,7 @@ from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
     GREEDY_FIFO,
     OPTIMAL,
     OPTIMAL_FIFO,
+    format_table,
     grid_policies,
     grid_specs,
     main,
@@ -37,11 +38,16 @@ def test_every_cell_runs_four_policies_on_every_seed(records):
     assert len(seen) == len(records)
 
 
-def test_summarize_gives_one_row_per_comparison_and_cell(records):
+def test_summarize_keeps_the_existing_output_shape(records):
     rows = summarize(records, min_pairs=1)
+    table = format_table(rows)
 
     assert len(rows) == len(COMPARISONS) * 36
     assert {(row.first, row.second) for row in rows} == set(COMPARISONS)
+    assert table.splitlines()[0] == (
+        "comparison | cell | n mean low high share_pos share_neg"
+    )
+    assert len(table.splitlines()) == len(rows) + 1
 
 
 def test_run_then_summarize_through_the_command_line(tmp_path, capsys):
