@@ -42,6 +42,7 @@ from ai_intelligence_lab.fairtriage.simulation.trace import DecisionStep
 from ai_intelligence_lab.fairtriage.transport.priority import PriorityRule, by_urgency
 from ai_intelligence_lab.fairtriage.transport.problem import (
     build_transport_problem,
+    hospital_minutes,
 )
 from ai_intelligence_lab.simulation.event_queue import EventQueue
 
@@ -92,6 +93,9 @@ class _Run:
         self._state = WorldState.start(scenario.ambulances, scenario.hospitals)
         self._waiting: dict[str, Casualty] = {}
         self._transports: list[Transport] = []
+        # The roads, the scene and the hospitals' places do not change in a run,
+        # so these are searched once, at the first plan that needs them.
+        self._minutes_to: dict[str, float | None] | None = None
         for casualty in scenario.incident.casualties:
             self._queue.schedule(casualty.reported_at, CasualtyReported(casualty))
 
@@ -175,12 +179,17 @@ class _Run:
 
         waiting = tuple(sorted(self._waiting.values(), key=self._order))
         incident = Incident(scenario.incident.id, scenario.incident.location, waiting)
+        if self._minutes_to is None:
+            self._minutes_to = hospital_minutes(
+                scenario.network, scenario.incident.location, self._state.hospitals
+            )
         problem = build_transport_problem(
             scenario.network,
             incident,
             self._state.hospitals,
             priority=self._priority,
             free_beds=free_beds,
+            minutes_to=self._minutes_to,
         )
         allocation = self._allocator(problem)
         validate_allocation(problem, allocation)

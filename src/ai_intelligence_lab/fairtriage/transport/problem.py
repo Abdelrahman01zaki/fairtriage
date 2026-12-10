@@ -20,6 +20,17 @@ from ai_intelligence_lab.fairtriage.domain.incident import Incident
 from ai_intelligence_lab.fairtriage.transport.priority import PriorityRule, by_urgency
 
 
+def hospital_minutes(
+    network: RoadNetwork, location: str, hospitals: Iterable[Hospital]
+) -> dict[str, float | None]:
+    """Driving minutes from ``location`` to each hospital, None when cut off."""
+    minutes: dict[str, float | None] = {}
+    for hospital in hospitals:
+        route = find_route(network, location, hospital.location)
+        minutes[hospital.id] = None if route is None else route.minutes
+    return minutes
+
+
 def build_transport_problem(
     network: RoadNetwork,
     incident: Incident,
@@ -27,12 +38,15 @@ def build_transport_problem(
     *,
     priority: PriorityRule = by_urgency,
     free_beds: Mapping[str, int] | None = None,
+    minutes_to: Mapping[str, float | None] | None = None,
 ) -> AllocationProblem:
     """The problem of taking the incident's casualties to the hospitals.
 
     ``priority`` says how urgent each casualty is; the default is START urgency.
     ``free_beds`` gives the beds still free in each hospital; without it every
     bed is free. A full hospital stays in the problem with no room.
+    ``minutes_to`` is what ``hospital_minutes`` returned for this network, scene
+    and hospitals; without it the routes are searched here.
     """
     fleet = tuple(hospitals)
     demands = tuple(
@@ -53,12 +67,15 @@ def build_transport_problem(
         for hospital in fleet
     )
 
+    if minutes_to is None:
+        minutes_to = hospital_minutes(network, incident.location, fleet)
+
     cost: dict[tuple[str, str], float] = {}
     for hospital in fleet:
-        route = find_route(network, incident.location, hospital.location)
-        if route is None:
+        minutes = minutes_to[hospital.id]
+        if minutes is None:
             continue
         for casualty in incident.casualties:
-            cost[(casualty.id, hospital.id)] = route.minutes
+            cost[(casualty.id, hospital.id)] = minutes
 
     return AllocationProblem(demands, resources, cost)
