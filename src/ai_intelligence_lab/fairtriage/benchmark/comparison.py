@@ -71,18 +71,18 @@ def metric_by_name(name: str) -> Metric:
     raise ValueError(f"unknown metric {name!r}; choose from {METRIC_NAMES}")
 
 
-def paired_differences(
+def paired_values(
     records: Iterable[RunRecord],
     spec_name: str,
     first: str,
     second: str,
     metric: Metric,
-) -> list[float]:
-    """``metric`` of ``first`` minus ``metric`` of ``second``, one per seed.
+) -> list[tuple[float | None, float | None]]:
+    """``metric`` under ``first`` and under ``second``, one pair per seed.
 
-    Seeds come out in increasing order. A seed where either metric is None is
-    left out. A seed missing under one policy, a policy that ran a seed twice,
-    or two records of one seed from different specs are errors, not gaps.
+    Seeds come out in increasing order. A pair keeps its None values. A seed
+    missing under one policy, a policy that ran a seed twice, or two records
+    of one seed from different specs are errors, not gaps.
     """
     if first == second:
         raise ValueError("compare two different policies")
@@ -100,14 +100,28 @@ def paired_differences(
             )
         slot[record.policy_name] = record
 
-    differences: list[float] = []
+    values: list[tuple[float | None, float | None]] = []
     for seed in sorted(by_seed):
         slot = by_seed[seed]
         if len(slot) != 2:
             raise ValueError(f"seed {seed} was not run under both policies")
         if slot[first].spec_hash != slot[second].spec_hash:
             raise ValueError(f"seed {seed} was run on different specs")
-        a, b = metric(slot[first]), metric(slot[second])
-        if a is not None and b is not None:
-            differences.append(a - b)
-    return differences
+        values.append((metric(slot[first]), metric(slot[second])))
+    return values
+
+
+def paired_differences(
+    records: Iterable[RunRecord],
+    spec_name: str,
+    first: str,
+    second: str,
+    metric: Metric,
+) -> list[float]:
+    """``metric`` of ``first`` minus ``metric`` of ``second``, one per seed.
+
+    Like ``paired_values``, but a seed where either metric is None is left
+    out. ``uncertainty.pair_coverage`` counts what was left out.
+    """
+    pairs = paired_values(records, spec_name, first, second, metric)
+    return [a - b for a, b in pairs if a is not None and b is not None]
