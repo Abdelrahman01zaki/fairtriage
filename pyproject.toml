@@ -28,6 +28,9 @@ src = ["src"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["fairtriage_api"]
+
 [tool.mypy]
 strict = true
 python_version = "3.11"

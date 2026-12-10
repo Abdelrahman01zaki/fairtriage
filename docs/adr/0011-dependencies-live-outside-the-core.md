@@ -1,6 +1,6 @@
 # 11. Dependencies live outside the core
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -41,10 +41,25 @@ own ADR with a threat model first.
 
 - Benchmark outputs depend only on the core, so the digests of ADR 0004
   keep their meaning.
-- Follow-up, not done: a test that fails when the package imports anything
-  under `apps/`, like `tests/unit/test_workbench_isolation.py` does for the
-  workbench.
+- Done: a test that fails when the package imports anything under `apps/`,
+  like `tests/unit/test_workbench_isolation.py` does for the workbench. It
+  is `tests/unit/test_apps_isolation.py`.
 - Follow-up, not done: the CI does not build or test anything under `apps/`,
   because nothing is there yet.
-- This ADR becomes accepted when the first application folder exists and the
-  isolation test passes.
+
+## Acceptance
+
+Accepted once `apps/api` existed and the isolation test passed. Measured on
+one Windows machine, Python 3.13.12:
+
+- `pytest -q` from the repository root: 732 passed, with `apps/api`
+  present. The root configuration does not collect the tests under `apps/`.
+- `apps/api` has its own `requirements.txt` and `requirements-dev.txt`, a
+  `pytest.ini` and a `mypy.ini`. Its tests ran in a separate virtual
+  environment: 2 passed. `mypy` there: no issues in 3 source files.
+- `ruff check` and `ruff format --check` from the root also cover `apps/`.
+  `fairtriage_api` is declared first-party in `pyproject.toml`, because it
+  is outside `src`.
+- The framework is not chosen by this ADR. `apps/api` uses FastAPI as a
+  trial; the choice is left to a later ADR.
+- Not checked: the CI on any `apps/` folder, another machine, Python 3.11.

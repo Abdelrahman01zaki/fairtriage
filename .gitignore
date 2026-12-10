@@ -15,3 +15,8 @@ build/
 dist/
 *.egg-info/
 runs/
+node_modules/
+*.db
+*.sqlite*
+test-results/
+playwright-report/
