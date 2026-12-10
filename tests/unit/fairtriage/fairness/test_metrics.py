@@ -113,7 +113,7 @@ def test_unserved_casualties_are_counted_in_their_own_category():
     assert green.unserved == 1
     assert green.mean_wait is None
     assert green.worst_wait is None
-    assert green.gini == 0.0
+    assert green.gini is None
     assert report.unserved_total == 1
 
 
@@ -187,7 +187,26 @@ def test_a_half_served_category_has_a_fraction_of_one_half():
     )
     result = make_result([make_transport("R1", RED, 0.0, 4.0)], ["R2"])
 
-    assert fairness_report(incident, result).category(RED).served_fraction == 0.5
+    red = fairness_report(incident, result).category(RED)
+    assert red.served_fraction == 0.5
+    assert red.gini is None
+
+
+def test_two_equal_transported_waits_have_zero_category_gini():
+    incident = Incident(
+        "I-4",
+        "SCENE",
+        (Casualty("R1", RED, 0.0), Casualty("R2", RED, 0.0)),
+    )
+    result = make_result(
+        [
+            make_transport("R1", RED, 0.0, 4.0),
+            make_transport("R2", RED, 0.0, 4.0),
+        ],
+        [],
+    )
+
+    assert fairness_report(incident, result).category(RED).gini == 0.0
 
 
 def test_every_casualty_has_a_wait_up_to_the_horizon():

@@ -41,8 +41,9 @@ class CategoryFairness:
     """How one START category fared.
 
     Waits and times to hospital are None when nobody was served. Every wait,
-    time and gini here is over the transported casualties only, so read it
-    together with ``served_fraction``: a policy that serves fewer can look better.
+    time and gini here is over the transported casualties only. Gini is None
+    for fewer than two transported observations. Read it together with
+    ``served_fraction``: a policy that serves fewer can look better.
     """
 
     category: TriageCategory
@@ -51,7 +52,7 @@ class CategoryFairness:
     mean_wait: float | None
     median_wait: float | None
     worst_wait: float | None
-    gini: float
+    gini: float | None
     mean_to_hospital: float | None = None
     worst_to_hospital: float | None = None
 
@@ -117,7 +118,7 @@ def fairness_report(incident: Incident, result: SimulationResult) -> FairnessRep
                 statistics.mean(values) if values else None,
                 statistics.median(values) if values else None,
                 max(values) if values else None,
-                gini(values),
+                gini(values) if len(values) >= 2 else None,
                 statistics.mean(trip) if trip else None,
                 max(trip) if trip else None,
             )

@@ -64,6 +64,10 @@ def minutes(value: float | None) -> str:
     return "-" if value is None else f"{value:.1f}"
 
 
+def gini(value: float | None) -> str:
+    return "-" if value is None else f"{value:.2f}"
+
+
 def show(name: str) -> None:
     result = simulate(SCENARIO, repositioning=POLICIES[name])
     report = fairness_report(INCIDENT, result)
@@ -74,7 +78,7 @@ def show(name: str) -> None:
         print(
             f"  {row.category.name:<10}{row.transported:>7}{row.unserved:>9}"
             f"{minutes(row.mean_wait):>8}{minutes(row.worst_wait):>8}"
-            f"{row.gini:>7.2f}"
+            f"{gini(row.gini):>7}"
         )
 
 

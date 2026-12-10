@@ -66,7 +66,7 @@ This document maps FairTriage's target six-layer architecture onto the current r
   - `src/ai_intelligence_lab/fairtriage/fairness/metrics.py`: `gini()`, `CategoryFairness`, `FairnessReport`, `fairness_report()`, `waits_to_horizon()`, `HorizonWaits`, `horizon_fairness()`.
   - `src/ai_intelligence_lab/fairtriage/benchmark/`: `Policy` (`policy.py`), `RunRecord` & `spec_hash` (`records.py`), `run_once` & `run_experiment` (`runner.py`), JSONL `write_records` / `read_records` (`storage.py`), stdlib `paired_summary` bootstrap (`stats.py`), `paired_differences` (`comparison.py`), and CLI grids (`grid.py`, `grid_specialty.py`).
 - **Known Limitations & Planned (Phases 1, 3, & 5):**
-  - `CategoryFairness.gini` currently emits `0.0` for `< 2` transported casualties (unlike `HorizonWaits.gini`, which emits `None`).
+  - `CategoryFairness.gini` emits `None` for `< 2` transported casualties, matching `HorizonWaits.gini`; two or more transported observations preserve the calculated Gini value.
   - `benchmark/comparison.py` lacks `category_gini`, `category_horizon_gini`, and pair-coverage reporting (`total_seeds` vs. `valid_pairs`).
   - `grid.py` and `grid_specialty.py` summarize red served by default, take `--metric` (`red_served`, `red_wait`, `black_wait`, `total_wait`) and `--stay-minutes` ([ADR 0009](adr/0009-waiting-time-under-a-bed-stay.md)), and share duplicated CLI boilerplate.
 

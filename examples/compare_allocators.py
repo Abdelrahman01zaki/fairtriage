@@ -73,6 +73,10 @@ def minutes(value: float | None) -> str:
     return "-" if value is None else f"{value:.1f}"
 
 
+def gini(value: float | None) -> str:
+    return "-" if value is None else f"{value:.2f}"
+
+
 def show(name: str, allocator: Allocator) -> None:
     result = simulate(SCENARIO, allocator=allocator)
     report = fairness_report(INCIDENT, result)
@@ -83,7 +87,7 @@ def show(name: str, allocator: Allocator) -> None:
         print(
             f"  {row.category.name:<10}{row.transported:>7}{row.unserved:>9}"
             f"{minutes(row.mean_wait):>8}{minutes(row.worst_wait):>8}"
-            f"{row.gini:>7.2f}{minutes(row.mean_to_hospital):>9}"
+            f"{gini(row.gini):>7}{minutes(row.mean_to_hospital):>9}"
             f"{minutes(row.worst_to_hospital):>7}"
         )
     for item in sorted(result.transports, key=lambda t: t.casualty_id):
