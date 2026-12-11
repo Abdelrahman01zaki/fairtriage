@@ -7,13 +7,15 @@ from ai_intelligence_lab.fairtriage.benchmark.comparison import (
 )
 from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
+    MacroHorizonGiniCoverage,
     PairCoverage,
     Spread,
+    macro_horizon_gini_pair_coverage,
     pair_coverage,
     spread,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
+from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness, HorizonWaits
 
 RED = category_served_fraction(TriageCategory.RED)
 
@@ -176,6 +178,71 @@ def test_non_finite_second_and_both_sides_are_distinguished():
     assert found.invalid_metric_second == 2
     assert found.invalid_metric_both == 1
     assert found.invalid_metric_pairs == 2
+
+
+def _macro_record(policy, seed, ginis=(0.1, 0.2, 0.3, 0.4), counts=(2, 2, 2, 2)):
+    waits = tuple(
+        HorizonWaits(category, count, 1.0, gini)
+        for category, count, gini in zip(TriageCategory, counts, ginis, strict=True)
+    )
+    return RunRecord(SCHEMA_VERSION, "s", "h", seed, policy, 8, 0, 1.0, (), waits)
+
+
+def test_macro_horizon_gini_atomic_coverage_counts_eligible_and_excluded():
+    records = [
+        _macro_record("fair_wait", 0),
+        _macro_record("greedy", 0),
+        _macro_record("fair_wait", 1, counts=(2, 1, 2, 2)),
+        _macro_record("greedy", 1),
+    ]
+
+    coverage = macro_horizon_gini_pair_coverage(
+        records,
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0, 1),
+    )
+
+    assert coverage.expected_pairs == 2
+    assert coverage.eligible_pairs == 1
+    assert coverage.excluded_pairs == 1
+    assert coverage.fewer_than_two_pairs == 1
+    assert coverage.eligibility_ratio() == 0.5
+
+
+def test_macro_horizon_gini_coverage_rejects_invalid_pair_identity():
+    fair_wait = _macro_record("fair_wait", 0)
+    greedy = RunRecord(
+        SCHEMA_VERSION,
+        "s",
+        "different-h",
+        0,
+        "greedy",
+        8,
+        0,
+        1.0,
+        (),
+        tuple(
+            HorizonWaits(category, 2, 1.0, gini)
+            for category, gini in zip(
+                TriageCategory,
+                (0.1, 0.2, 0.3, 0.4),
+                strict=True,
+            )
+        ),
+    )
+
+    coverage = macro_horizon_gini_pair_coverage(
+        (fair_wait, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+    )
+
+    assert coverage.eligible_pairs == 0
+    assert coverage.pair_identity_mismatch_pairs == 1
 
 
 def test_duplicate_records_raise_in_pair_coverage():

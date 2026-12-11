@@ -7,12 +7,31 @@ metric on that seed is a paired difference. The list it returns is what
 
 import math
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 
 Metric = Callable[[RunRecord], float | None]
+
+
+@dataclass(frozen=True, slots=True)
+class AtomicMacroEligibility:
+    """Why one scenario/policy pair is eligible or excluded atomically."""
+
+    eligible: bool
+    reason: str
+    categories: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MacroPairClassification:
+    """One seed's atomic macro classification and, if eligible, its difference."""
+
+    seed: int
+    eligibility: AtomicMacroEligibility
+    difference: float | None
 
 
 def _require_finite_real(value: object, name: str) -> float:
@@ -86,6 +105,48 @@ def category_horizon_gini(category: TriageCategory) -> Metric:
     return measure
 
 
+def macro_horizon_gini(record: RunRecord) -> float | None:
+    """Equal-weight mean horizon-Gini across all four synthetic categories.
+
+    ``None`` is returned unless every category exists with at least two horizon
+    observations and every resulting Gini is finite and valid. The returned value
+    is a macro-average only; no category is silently dropped or imputed.
+    """
+    values: list[float] = []
+    for category in TriageCategory:
+        measure = category_horizon_gini(category)
+        value = measure(record)
+        if value is None:
+            return None
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not is_finite_number(value)
+        ):
+            return None
+        finite = float(value)
+        if not 0.0 <= finite <= 1.0:
+            return None
+        values.append(finite)
+    if len(values) != len(tuple(TriageCategory)):
+        return None
+    result = math.fsum(values) / len(values)
+    return result if is_finite_number(result) else None
+
+
+def macro_horizon_gini_pair_difference(
+    fair_wait_record: RunRecord,
+    greedy_record: RunRecord,
+) -> float | None:
+    """FairWait-minus-Greedy macro horizon-Gini, or None if either macro is invalid."""
+    fair_wait = macro_horizon_gini(fair_wait_record)
+    greedy = macro_horizon_gini(greedy_record)
+    if fair_wait is None or greedy is None:
+        return None
+    difference = fair_wait - greedy
+    return difference if is_finite_number(difference) else None
+
+
 def total_horizon_wait(record: RunRecord) -> float | None:
     """Total wait of every casualty, clock stopped at the run's horizon.
 
@@ -122,7 +183,13 @@ def total_horizon_wait(record: RunRecord) -> float | None:
 
 
 DEFAULT_METRIC = "red_served"
-METRIC_NAMES = (DEFAULT_METRIC, "red_wait", "black_wait", "total_wait")
+METRIC_NAMES = (
+    DEFAULT_METRIC,
+    "red_wait",
+    "black_wait",
+    "total_wait",
+    "macro_horizon_gini",
+)
 GRID_METRIC_NAMES = (
     METRIC_NAMES
     + tuple(f"{category.name.lower()}_gini" for category in TriageCategory)
@@ -140,6 +207,8 @@ def metric_by_name(name: str) -> Metric:
         return category_horizon_wait(TriageCategory.BLACK)
     if name == "total_wait":
         return total_horizon_wait
+    if name == "macro_horizon_gini":
+        return macro_horizon_gini
     for category in TriageCategory:
         category_name = category.name.lower()
         if name == f"{category_name}_gini":
@@ -187,6 +256,179 @@ def paired_values(
             raise ValueError(f"seed {seed} was run on different specs")
         values.append((metric(slot[first]), metric(slot[second])))
     return values
+
+
+def atomic_macro_eligibility(
+    fair_wait_record: RunRecord,
+    greedy_record: RunRecord,
+) -> AtomicMacroEligibility:
+    """Require all four categories and eight valid horizon-Ginis atomically."""
+    if fair_wait_record.spec_name != greedy_record.spec_name:
+        return AtomicMacroEligibility(False, "pair_spec_name_mismatch", ())
+    if fair_wait_record.seed != greedy_record.seed:
+        return AtomicMacroEligibility(False, "pair_seed_mismatch", ())
+    if fair_wait_record.spec_hash != greedy_record.spec_hash:
+        return AtomicMacroEligibility(False, "pair_spec_hash_mismatch", ())
+
+    category_status: list[tuple[str, str]] = []
+    eligible = True
+    for category in TriageCategory:
+        for policy_name, record in (
+            ("fair_wait", fair_wait_record),
+            ("greedy", greedy_record),
+        ):
+            horizon_row = next(
+                (item for item in record.horizon_waits if item.category is category),
+                None,
+            )
+            if horizon_row is None:
+                category_status.append((category.name, f"{policy_name}:missing_category"))
+                eligible = False
+                continue
+            if horizon_row.count < 2:
+                category_status.append(
+                    (category.name, f"{policy_name}:fewer_than_two_casualties")
+                )
+                eligible = False
+            value = horizon_row.gini
+            if value is None:
+                category_status.append((category.name, f"{policy_name}:missing_metric"))
+                eligible = False
+                continue
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not is_finite_number(value)
+            ):
+                category_status.append((category.name, f"{policy_name}:invalid_metric"))
+                eligible = False
+                continue
+            if not 0.0 <= float(value) <= 1.0:
+                category_status.append((category.name, f"{policy_name}:invalid_metric"))
+                eligible = False
+                continue
+            category_status.append((category.name, f"{policy_name}:eligible"))
+
+    if eligible:
+        return AtomicMacroEligibility(True, "eligible", tuple(category_status))
+    return AtomicMacroEligibility(False, "atomic_eligibility_failed", tuple(category_status))
+
+
+def classify_macro_pairs(
+    records: Iterable[RunRecord],
+    spec_name: str,
+    fair_wait: str,
+    greedy: str,
+    *,
+    expected_seeds: Iterable[int] | None = None,
+) -> tuple[MacroPairClassification, ...]:
+    """Classify every observed or manifested macro pair exactly once.
+
+    This is the authoritative grouping and atomic eligibility implementation
+    shared by macro differences, coverage, and end-to-end summaries.
+    """
+    kept = tuple(records)
+    if fair_wait == greedy:
+        raise ValueError("compare two different policies")
+
+    expected: tuple[int, ...] | None = None
+    seen_expected: set[int] = set()
+    if expected_seeds is not None:
+        expected = tuple(expected_seeds)
+        for seed in expected:
+            if isinstance(seed, bool) or not isinstance(seed, int):
+                raise ValueError("expected seeds must be integers")
+            if seed < 0:
+                raise ValueError("expected seeds cannot be negative")
+            if seed in seen_expected:
+                raise ValueError(f"duplicate expected seed {seed}")
+            seen_expected.add(seed)
+
+    by_seed: dict[int, dict[str, RunRecord]] = {}
+    for record in kept:
+        if record.policy_name not in (fair_wait, greedy):
+            continue
+        slot = by_seed.setdefault(record.seed, {})
+        if record.policy_name in slot:
+            raise ValueError(
+                f"seed {record.seed} has two records for policy {record.policy_name!r}"
+            )
+        slot[record.policy_name] = record
+
+    for seed in by_seed:
+        if expected is not None and seed not in seen_expected:
+            raise ValueError(f"observed seed {seed} is outside the expected seed manifest")
+
+    seed_manifest = sorted(seen_expected) if expected is not None else sorted(by_seed)
+    classifications: list[MacroPairClassification] = []
+    for seed in seed_manifest:
+        slot = by_seed.get(seed, {})
+        fair_wait_record = slot.get(fair_wait)
+        greedy_record = slot.get(greedy)
+        if fair_wait_record is None or greedy_record is None:
+            classifications.append(
+                MacroPairClassification(
+                    seed,
+                    AtomicMacroEligibility(False, "missing_policy_record", ()) ,
+                    None,
+                )
+            )
+            continue
+        if fair_wait_record.spec_name != spec_name or greedy_record.spec_name != spec_name:
+            classifications.append(
+                MacroPairClassification(
+                    seed,
+                    AtomicMacroEligibility(False, "pair_spec_name_mismatch", ()),
+                    None,
+                )
+            )
+            continue
+        eligibility = atomic_macro_eligibility(fair_wait_record, greedy_record)
+        if not eligibility.eligible:
+            classifications.append(MacroPairClassification(seed, eligibility, None))
+            continue
+        difference = macro_horizon_gini_pair_difference(
+            fair_wait_record,
+            greedy_record,
+        )
+        if difference is None:
+            classifications.append(
+                MacroPairClassification(
+                    seed,
+                    AtomicMacroEligibility(False, "invalid_macro_difference", ()),
+                    None,
+                )
+            )
+            continue
+        classifications.append(
+            MacroPairClassification(
+                seed,
+                eligibility,
+                difference,
+            )
+        )
+    return tuple(classifications)
+
+
+def macro_paired_differences(
+    records: Iterable[RunRecord],
+    spec_name: str,
+    fair_wait: str,
+    greedy: str,
+) -> tuple[list[float], list[AtomicMacroEligibility]]:
+    """Backward-compatible view of shared atomic macro classification."""
+    classifications = classify_macro_pairs(records, spec_name, fair_wait, greedy)
+    differences = [
+        item.difference
+        for item in classifications
+        if item.eligibility.eligible and item.difference is not None
+    ]
+    exclusions = [
+        item.eligibility
+        for item in classifications
+        if not item.eligibility.eligible
+    ]
+    return differences, exclusions
 
 
 def paired_differences(

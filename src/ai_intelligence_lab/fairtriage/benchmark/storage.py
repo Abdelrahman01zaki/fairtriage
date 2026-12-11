@@ -11,7 +11,11 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NoReturn
 
-from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord, to_json_dict
+from ai_intelligence_lab.fairtriage.benchmark.records import (
+    RunRecord,
+    generation_manifest_json,
+    to_json_dict,
+)
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.fairness.metrics import (
     CategoryFairness,
@@ -102,6 +106,12 @@ def write_records(path: Path, records: Iterable[RunRecord]) -> int:
             handle.write(line + "\n")
             count += 1
     return count
+
+
+def write_generation_manifest(path: Path, manifest: dict[str, object]) -> None:
+    """Write one canonical generation-manifest JSON object without overwriting."""
+    with path.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(generation_manifest_json(manifest) + "\n")
 
 
 def read_records(path: Path) -> tuple[RunRecord, ...]:

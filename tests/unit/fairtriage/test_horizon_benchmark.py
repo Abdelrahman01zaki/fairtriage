@@ -13,11 +13,20 @@ from ai_intelligence_lab.fairtriage.benchmark.comparison import (
     category_horizon_wait,
 )
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
-from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
+from ai_intelligence_lab.fairtriage.benchmark.records import (
+    SCHEMA_VERSION,
+    RunRecord,
+    generation_manifest,
+    generation_manifest_json,
+    spec_hash,
+)
 from ai_intelligence_lab.fairtriage.benchmark.runner import DEFAULT_HORIZON, run_once
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
-from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
+from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    ScenarioSpec,
+    normalize_fixed_quotas,
+)
 
 _SPEC = ScenarioSpec()
 _GREEDY = Policy("greedy", greedy_allocate)
@@ -96,6 +105,190 @@ def test_run_once_records_the_horizon_it_used():
 
     assert default.horizon == DEFAULT_HORIZON
     assert longer.horizon == 2000.0
+
+
+def test_fixed_quota_run_once_is_reproducible_and_records_exact_counts():
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    spec = ScenarioSpec(casualties=8)
+
+    first = run_once(
+        "balanced",
+        spec,
+        seed=51,
+        policy=_GREEDY,
+        fixed_quotas=quotas,
+    )
+    repeated = run_once(
+        "balanced",
+        spec,
+        seed=51,
+        policy=_GREEDY,
+        fixed_quotas=quotas,
+    )
+
+    assert first == repeated
+    counts = {category: 0 for category in TriageCategory}
+    for item in first.categories:
+        counts[item.category] = item.transported + item.unserved
+    assert counts == {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+
+def test_fixed_quota_run_once_rejects_inconsistent_total():
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 1,
+    }
+
+    with pytest.raises(ValueError, match="total must equal spec.casualties"):
+        run_once(
+            "balanced",
+            ScenarioSpec(casualties=8),
+            seed=51,
+            policy=_GREEDY,
+            fixed_quotas=quotas,
+        )
+
+
+def test_fixed_quota_hashes_are_canonical_and_configuration_sensitive():
+    spec = ScenarioSpec(casualties=8)
+    first = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    reordered = {
+        TriageCategory.BLACK: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+    }
+    different = {
+        TriageCategory.RED: 3,
+        TriageCategory.YELLOW: 1,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+    assert spec_hash(spec, fixed_quotas=first) == spec_hash(
+        spec, fixed_quotas=reordered
+    )
+    assert spec_hash(spec, fixed_quotas=first) != spec_hash(
+        spec, fixed_quotas=different
+    )
+
+
+def test_historical_default_spec_hash_remains_unchanged():
+    spec = ScenarioSpec(casualties=12)
+    assert spec_hash(spec) == spec_hash(spec, fixed_quotas=None)
+
+
+def test_fixed_quota_hash_includes_all_four_categories():
+    spec = ScenarioSpec(casualties=8)
+    quotas = normalize_fixed_quotas(
+        spec,
+        {
+            TriageCategory.RED: 2,
+            TriageCategory.YELLOW: 2,
+            TriageCategory.GREEN: 2,
+            TriageCategory.BLACK: 2,
+        },
+    )
+
+    manifest = generation_manifest("balanced", spec, 51, fixed_quotas=quotas)
+
+    assert set(manifest["generation"]["quotas"]) == {
+        "RED",
+        "YELLOW",
+        "GREEN",
+        "BLACK",
+    }
+    assert generation_manifest_json(manifest)
+
+
+def test_invalid_fixed_quotas_cannot_produce_a_hash():
+    spec = ScenarioSpec(casualties=8)
+    invalid = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 1,
+    }
+
+    with pytest.raises(ValueError, match="missing supported categories"):
+        spec_hash(spec, fixed_quotas=invalid)
+
+
+def test_fixed_quota_run_once_ignores_mutation_after_return():
+    spec = ScenarioSpec(casualties=8)
+    caller = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+    record = run_once(
+        "balanced",
+        spec,
+        seed=52,
+        policy=_GREEDY,
+        fixed_quotas=caller,
+    )
+    original_hash = record.spec_hash
+
+    caller[TriageCategory.RED] = 99
+
+    repeated = run_once(
+        "balanced",
+        spec,
+        seed=52,
+        policy=_GREEDY,
+        fixed_quotas={
+            TriageCategory.RED: 2,
+            TriageCategory.YELLOW: 2,
+            TriageCategory.GREEN: 2,
+            TriageCategory.BLACK: 2,
+        },
+    )
+
+    assert record.spec_hash == repeated.spec_hash == original_hash
+
+
+def test_fixed_quota_hash_generation_and_provenance_use_normalized_config():
+    spec = ScenarioSpec(casualties=8)
+    caller = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    config = normalize_fixed_quotas(spec, caller)
+
+    caller[TriageCategory.RED] = 99
+
+    assert spec_hash(spec, fixed_quotas=config) == spec_hash(
+        spec,
+        fixed_quotas={
+            TriageCategory.RED: 2,
+            TriageCategory.YELLOW: 2,
+            TriageCategory.GREEN: 2,
+            TriageCategory.BLACK: 2,
+        },
+    )
+    manifest = generation_manifest("balanced", spec, 51, fixed_quotas=config)
+    assert manifest["generation"]["quotas"]["RED"] == 2
 
 
 def test_a_negative_horizon_is_rejected():

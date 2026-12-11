@@ -18,7 +18,7 @@ import argparse
 import hashlib
 import sys
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,7 +47,12 @@ from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
     PairCoverage,
     pair_coverage,
 )
-from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
+    ScenarioSpec,
+    normalize_fixed_quotas,
+)
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 
 CASUALTIES = 12
@@ -92,11 +97,22 @@ def grid_policies() -> dict[str, Policy]:
 
 
 def run_grid(
-    seeds: Iterable[int], *, stay_minutes: float | None = None
+    seeds: Iterable[int],
+    *,
+    stay_minutes: float | None = None,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
 ) -> tuple[RunRecord, ...]:
     """Run every cell under both policies on every seed."""
     specs = grid_specs(stay_minutes)
-    return run_experiment(Experiment(specs, tuple(seeds), grid_policies()))
+    normalized_quotas = (
+        normalize_fixed_quotas(next(iter(specs.values())), fixed_quotas)
+        if fixed_quotas is not None
+        else None
+    )
+    return run_experiment(
+        Experiment(specs, tuple(seeds), grid_policies()),
+        fixed_quotas=normalized_quotas,
+    )
 
 
 @dataclass(frozen=True, slots=True)

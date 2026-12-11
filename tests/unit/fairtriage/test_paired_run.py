@@ -461,6 +461,94 @@ def test_invalid_seeds_are_rejected_like_run_once(seed):
         run_once("small", _SPEC, seed, policy)
 
 
+def test_fixed_quota_pair_uses_one_scenario_and_records_provenance():
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    spec = ScenarioSpec(casualties=8)
+
+    pair = run_paired("balanced", spec, 31, fixed_quotas=quotas)
+
+    assert pair.greedy.result is not pair.fair_wait.result
+    assert pair.greedy.record.spec_hash == pair.fair_wait.record.spec_hash
+
+    counts = {
+        category: sum(
+            casualty.category is category
+            for casualty in pair.scenario.incident.casualties
+        )
+        for category in TriageCategory
+    }
+    assert counts == {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+    captured = paired_sidecar_dict(pair)
+    generation = captured["shared_settings"]["scenario_generation"]
+    assert generation["mode"] == "fixed_quota"
+    assert generation["quotas"] == {
+        "RED": 2,
+        "YELLOW": 2,
+        "GREEN": 2,
+        "BLACK": 2,
+    }
+    assert generation["random_streams"]["category"] == (
+        "31:fixed-quota-categories"
+    )
+
+
+def test_fixed_quota_pair_normalizes_config_before_generation_and_provenance():
+    spec = ScenarioSpec(casualties=8)
+    caller = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+    pair = run_paired("balanced", spec, 32, fixed_quotas=caller)
+    caller[TriageCategory.RED] = 99
+
+    generation = paired_sidecar_dict(pair)["shared_settings"]["scenario_generation"]
+    assert generation["quotas"]["RED"] == 2
+    assert pair.greedy.record.spec_hash == pair.fair_wait.record.spec_hash
+
+
+def test_fixed_quota_pair_is_reproducible_and_seed_varies_scenario():
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    spec = ScenarioSpec(casualties=8)
+
+    first = run_paired("balanced", spec, 41, fixed_quotas=quotas)
+    repeated = run_paired("balanced", spec, 41, fixed_quotas=quotas)
+    second = run_paired("balanced", spec, 42, fixed_quotas=quotas)
+
+    assert first.scenario == repeated.scenario
+    assert first.scenario != second.scenario
+
+
+def test_fixed_quota_pair_rejects_invalid_quotas():
+    spec = ScenarioSpec(casualties=8)
+    invalid = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+    }
+
+    with pytest.raises(ValueError, match="missing supported categories"):
+        run_paired("balanced", spec, 7, fixed_quotas=invalid)
+
+
 @pytest.mark.parametrize(
     "horizon",
     [0.0, -1.0, True, float("nan"), float("inf"), float("-inf"), "1"],

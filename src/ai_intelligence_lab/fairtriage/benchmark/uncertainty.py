@@ -9,8 +9,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from ai_intelligence_lab.core.numeric import is_finite_number
-from ai_intelligence_lab.fairtriage.benchmark.comparison import Metric
+from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    AtomicMacroEligibility,
+    MacroPairClassification,
+    Metric,
+    classify_macro_pairs,
+)
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
+from ai_intelligence_lab.fairtriage.benchmark.stats import PairedSummary, paired_summary
 
 
 def _require_strict_int(value: object, name: str) -> int:
@@ -136,6 +142,27 @@ class PairCoverage:
     metric_validity_given_complete_records: float | None = field(
         default=None, compare=False, repr=False
     )
+
+
+@dataclass(frozen=True, slots=True)
+class MacroHorizonGiniCoverage:
+    """Atomic macro-pair coverage and explicit exclusion reasons."""
+
+    expected_pairs: int
+    eligible_pairs: int
+    excluded_pairs: int
+    missing_record_pairs: int
+    missing_category_pairs: int
+    missing_metric_pairs: int
+    invalid_metric_pairs: int
+    fewer_than_two_pairs: int
+    pair_identity_mismatch_pairs: int
+    reasons: tuple[tuple[int, str], ...]
+
+    def eligibility_ratio(self) -> float | None:
+        if self.expected_pairs == 0:
+            return None
+        return self.eligible_pairs / self.expected_pairs
 
 
 def _ratio(numerator: int, denominator: int) -> float | None:
@@ -374,3 +401,149 @@ def pair_coverage(
             valid_metric_pairs, complete_record_pairs
         ),
     )
+
+
+def _macro_horizon_gini_pair_coverage_from_classifications(
+    classifications: tuple[MacroPairClassification, ...],
+    expected_pairs: int,
+) -> MacroHorizonGiniCoverage:
+    """Build coverage from exactly one authoritative classification result."""
+    eligible_pairs = 0
+    missing_record_pairs = 0
+    missing_category_pairs = 0
+    missing_metric_pairs = 0
+    invalid_metric_pairs = 0
+    fewer_than_two_pairs = 0
+    identity_mismatch_pairs = 0
+    reasons: list[tuple[int, str]] = []
+
+    for classification in classifications:
+        seed = classification.seed
+        eligibility: AtomicMacroEligibility = classification.eligibility
+        if eligibility.eligible:
+            eligible_pairs += 1
+            continue
+
+        reason = eligibility.reason
+        if reason == "missing_policy_record":
+            missing_record_pairs += 1
+        elif reason in (
+            "pair_spec_name_mismatch",
+            "pair_seed_mismatch",
+            "pair_spec_hash_mismatch",
+        ):
+            identity_mismatch_pairs += 1
+        else:
+            category_reasons = tuple(reason for _, reason in eligibility.categories)
+            if any("missing_category" in item for item in category_reasons):
+                missing_category_pairs += 1
+            if any("missing_metric" in item for item in category_reasons):
+                missing_metric_pairs += 1
+            if any("invalid_metric" in item for item in category_reasons):
+                invalid_metric_pairs += 1
+            if any("fewer_than_two_casualties" in item for item in category_reasons):
+                fewer_than_two_pairs += 1
+        reasons.append((seed, reason))
+
+    excluded_pairs = sum(
+        not classification.eligibility.eligible
+        for classification in classifications
+    )
+    if len(classifications) != expected_pairs:
+        raise ValueError("macro coverage classification count does not match expected pairs")
+    seeds = tuple(classification.seed for classification in classifications)
+    if len(seeds) != len(set(seeds)):
+        raise ValueError("macro coverage classified a manifest seed more than once")
+    if len(reasons) != excluded_pairs:
+        raise ValueError("macro coverage has an unclassified excluded pair")
+    if eligible_pairs + excluded_pairs != expected_pairs:
+        raise ValueError("macro coverage pair accounting does not reconcile")
+    return MacroHorizonGiniCoverage(
+        expected_pairs=expected_pairs,
+        eligible_pairs=eligible_pairs,
+        excluded_pairs=excluded_pairs,
+        missing_record_pairs=missing_record_pairs,
+        missing_category_pairs=missing_category_pairs,
+        missing_metric_pairs=missing_metric_pairs,
+        invalid_metric_pairs=invalid_metric_pairs,
+        fewer_than_two_pairs=fewer_than_two_pairs,
+        pair_identity_mismatch_pairs=identity_mismatch_pairs,
+        reasons=tuple(reasons),
+    )
+
+
+def macro_horizon_gini_pair_coverage(
+    records: Iterable[RunRecord],
+    spec_name: str,
+    fair_wait: str,
+    greedy: str,
+    *,
+    expected_seeds: Iterable[int],
+) -> MacroHorizonGiniCoverage:
+    """Public macro coverage built by the authoritative shared classifier."""
+    planned = tuple(expected_seeds)
+    classifications = classify_macro_pairs(
+        records,
+        spec_name,
+        fair_wait,
+        greedy,
+        expected_seeds=planned,
+    )
+    return _macro_horizon_gini_pair_coverage_from_classifications(
+        classifications,
+        len(planned),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class MacroHorizonGiniSummary:
+    """Complete macro horizon-Gini analysis from shared atomic classification."""
+
+    differences: tuple[float, ...]
+    summary: PairedSummary | None
+    coverage: MacroHorizonGiniCoverage
+    exclusions: tuple[AtomicMacroEligibility, ...]
+
+
+def summarize_macro_horizon_gini(
+    records: Iterable[RunRecord],
+    spec_name: str,
+    fair_wait: str,
+    greedy: str,
+    *,
+    expected_seeds: Iterable[int],
+    min_pairs: int = 100,
+) -> MacroHorizonGiniSummary:
+    """Classify atomically, then summarize only eligible macro differences."""
+    if isinstance(min_pairs, bool) or not isinstance(min_pairs, int) or min_pairs < 1:
+        raise ValueError("min_pairs must be an integer of at least 1")
+
+    kept = tuple(records)
+    planned = tuple(expected_seeds)
+    classifications = classify_macro_pairs(
+        kept,
+        spec_name,
+        fair_wait,
+        greedy,
+        expected_seeds=planned,
+    )
+    differences = tuple(
+        item.difference
+        for item in classifications
+        if item.eligibility.eligible and item.difference is not None
+    )
+    exclusions = tuple(
+        item.eligibility
+        for item in classifications
+        if not item.eligibility.eligible
+    )
+    coverage = _macro_horizon_gini_pair_coverage_from_classifications(
+        classifications,
+        len(planned),
+    )
+
+    if len(differences) < min_pairs:
+        summary = None
+    else:
+        summary = paired_summary(differences, min_pairs=min_pairs)
+    return MacroHorizonGiniSummary(differences, summary, coverage, exclusions)

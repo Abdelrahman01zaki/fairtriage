@@ -21,9 +21,12 @@ from ai_intelligence_lab.fairtriage.fairness.metrics import (
     horizon_fairness,
 )
 from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
     ScenarioSpec,
-    generate_scenario,
+    generate_scenario_for_experiment,
+    normalize_fixed_quotas,
 )
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
 from ai_intelligence_lab.fairtriage.simulation.scenario import (
     Scenario,
@@ -45,6 +48,7 @@ def record_simulation(
     result: SimulationResult,
     *,
     horizon: float,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
 ) -> RunRecord:
     """Build the established record from an already-run scenario and result."""
     report = fairness_report(scenario.incident, result)
@@ -52,7 +56,7 @@ def record_simulation(
     return RunRecord(
         SCHEMA_VERSION,
         spec_name,
-        spec_hash(spec),
+        spec_hash(spec, fixed_quotas=fixed_quotas),
         seed,
         policy_name,
         len(result.transports),
@@ -71,6 +75,7 @@ def run_once(
     policy: Policy,
     *,
     horizon: float = DEFAULT_HORIZON,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
 ) -> RunRecord:
     """Generate one scenario and run one policy on it."""
     if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
@@ -82,7 +87,16 @@ def run_once(
         or horizon <= 0
     ):
         raise ValueError("horizon must be a finite time above zero")
-    scenario = generate_scenario(spec, seed=seed)
+    normalized_quotas = (
+        normalize_fixed_quotas(spec, fixed_quotas)
+        if fixed_quotas is not None
+        else None
+    )
+    scenario = generate_scenario_for_experiment(
+        spec,
+        seed=seed,
+        fixed_quotas=normalized_quotas,
+    )
     result = simulate(
         scenario,
         allocator=policy.allocator,
@@ -98,6 +112,7 @@ def run_once(
         scenario,
         result,
         horizon=horizon,
+        fixed_quotas=normalized_quotas,
     )
 
 
@@ -129,12 +144,28 @@ class Experiment:
         object.__setattr__(self, "policies", MappingProxyType(dict(self.policies)))
 
 
-def run_experiment(experiment: Experiment) -> tuple[RunRecord, ...]:
+def run_experiment(
+    experiment: Experiment,
+    *,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
+) -> tuple[RunRecord, ...]:
     """Every record of ``experiment``, in spec, then seed, then policy order."""
-    records = [
-        run_once(spec_name, spec, seed, policy)
-        for spec_name, spec in experiment.specs.items()
-        for seed in experiment.seeds
-        for policy in experiment.policies.values()
-    ]
+    records: list[RunRecord] = []
+    for spec_name, spec in experiment.specs.items():
+        normalized_quotas = (
+            normalize_fixed_quotas(spec, fixed_quotas)
+            if fixed_quotas is not None
+            else None
+        )
+        for seed in experiment.seeds:
+            for policy in experiment.policies.values():
+                records.append(
+                    run_once(
+                        spec_name,
+                        spec,
+                        seed,
+                        policy,
+                        fixed_quotas=normalized_quotas,
+                    )
+                )
     return tuple(records)

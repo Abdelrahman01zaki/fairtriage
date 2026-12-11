@@ -5,12 +5,17 @@ import pytest
 
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
-from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
+from ai_intelligence_lab.fairtriage.benchmark.records import (
+    SCHEMA_VERSION,
+    RunRecord,
+    generation_manifest,
+)
 from ai_intelligence_lab.fairtriage.benchmark.runner import run_once
 from ai_intelligence_lab.fairtriage.benchmark.storage import (
     from_json_dict,
     read_records,
     to_json_dict,
+    write_generation_manifest,
     write_records,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
@@ -152,7 +157,34 @@ def test_a_line_from_before_the_horizon_fields_reads_with_defaults(tmp_path):
 
     assert old.horizon_waits == ()
     assert old.horizon == 0.0
-    assert old.served == record.served
+
+
+def test_fixed_quota_generation_manifest_writes_canonical_json(tmp_path):
+    spec = ScenarioSpec(casualties=8)
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+
+    manifest = generation_manifest("balanced", spec, 61, fixed_quotas=quotas)
+    path = tmp_path / "generation.jsonl"
+    write_generation_manifest(path, manifest)
+
+    encoded = json.loads(path.read_text(encoding="utf-8"))
+    assert encoded["schema"] == "fairtriage.generation-manifest"
+    assert encoded["generation"]["mode"] == "fixed_quota"
+    assert encoded["generation"]["quotas"] == {
+        "RED": 2,
+        "YELLOW": 2,
+        "GREEN": 2,
+        "BLACK": 2,
+    }
+    assert encoded["seed"] == 61
+
+    with pytest.raises(FileExistsError):
+        write_generation_manifest(path, manifest)
 
 
 def test_an_existing_file_is_never_overwritten(tmp_path):

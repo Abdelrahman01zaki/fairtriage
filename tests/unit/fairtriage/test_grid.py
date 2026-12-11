@@ -18,13 +18,64 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
     run_grid,
     summarize,
 )
+from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
+from ai_intelligence_lab.fairtriage.benchmark.runner import Experiment, run_experiment
+from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
 
 
 @pytest.fixture(scope="module")
 def records():
     return run_grid(range(3))
+
+
+def test_run_experiment_propagates_fixed_quotas():
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    spec = ScenarioSpec(casualties=8)
+
+    records = run_experiment(
+        Experiment(
+            {"balanced": spec},
+            (9, 10),
+            {"greedy": Policy("greedy", greedy_allocate)},
+        ),
+        fixed_quotas=quotas,
+    )
+
+    assert len(records) == 2
+    for record in records:
+        assert sum(item.transported + item.unserved for item in record.categories) == 8
+
+
+def test_fixed_quota_grid_execution_is_supported_without_cli_change():
+    quotas = {
+        TriageCategory.RED: 3,
+        TriageCategory.YELLOW: 3,
+        TriageCategory.GREEN: 3,
+        TriageCategory.BLACK: 3,
+    }
+
+    records = run_grid(range(2), fixed_quotas=quotas)
+
+    assert len(records) == 36 * 2 * 2
+    for record in records:
+        counts = {
+            item.category: item.transported + item.unserved
+            for item in record.categories
+        }
+        assert counts == {
+            TriageCategory.RED: 3,
+            TriageCategory.YELLOW: 3,
+            TriageCategory.GREEN: 3,
+            TriageCategory.BLACK: 3,
+        }
 
 
 def test_the_grid_has_36_distinct_cells():

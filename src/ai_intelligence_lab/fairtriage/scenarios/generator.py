@@ -48,6 +48,33 @@ def _require_finite_real(value: object, name: str) -> float:
 
 
 @dataclass(frozen=True, slots=True)
+class FixedQuotaConfig:
+    """Immutable canonical fixed-quota configuration."""
+
+    quotas: tuple[tuple[TriageCategory, int], ...]
+
+    def __post_init__(self) -> None:
+        quotas = tuple(self.quotas)
+        seen: set[TriageCategory] = set()
+        for category, count in quotas:
+            if not isinstance(category, TriageCategory):
+                raise ValueError("quota keys must be TriageCategory values")
+            if category in seen:
+                raise ValueError(f"category {category.name} is quotaed twice")
+            seen.add(category)
+            if isinstance(count, bool) or not isinstance(count, int):
+                raise ValueError(f"quota for {category.name} must be an integer")
+            if count < 0:
+                raise ValueError(f"quota for {category.name} must be non-negative")
+        if len(seen) != len(tuple(TriageCategory)):
+            raise ValueError("fixed quotas must contain every supported category")
+        object.__setattr__(self, "quotas", quotas)
+
+    def as_dict(self) -> dict[str, int]:
+        return {category.name: count for category, count in self.quotas}
+
+
+@dataclass(frozen=True, slots=True)
 class ScenarioSpec:
     """What kind of scenario to draw. Every default is illustrative only."""
 
@@ -158,10 +185,45 @@ def _validated_fixed_quotas(
     return tuple((category, count) for category, count in normalized)
 
 
+def normalize_fixed_quotas(
+    spec: ScenarioSpec,
+    quotas: Mapping[TriageCategory, int] | FixedQuotaConfig,
+) -> FixedQuotaConfig:
+    """Normalize caller-owned quota data once into immutable canonical form."""
+    if isinstance(quotas, FixedQuotaConfig):
+        order = {category: index for index, category in enumerate(TriageCategory)}
+        normalized = tuple(sorted(quotas.quotas, key=lambda item: order[item[0]]))
+        quota_total = sum(count for _, count in normalized)
+        if quota_total != spec.casualties:
+            raise ValueError(
+                "fixed quota total must equal spec.casualties "
+                f"({quota_total} != {spec.casualties})"
+            )
+        return FixedQuotaConfig(normalized)
+    validated = validate_fixed_quotas(spec, quotas)
+    return FixedQuotaConfig(validated)
+
+
+def validate_fixed_quotas(
+    spec: ScenarioSpec,
+    quotas: Mapping[TriageCategory, int],
+) -> tuple[tuple[TriageCategory, int], ...]:
+    """Validate fixed quotas and return deterministic category/name order."""
+    normalized = _validated_fixed_quotas(quotas)
+    quota_total = sum(count for _, count in normalized)
+    if quota_total != spec.casualties:
+        raise ValueError(
+            "fixed quota total must equal spec.casualties "
+            f"({quota_total} != {spec.casualties})"
+        )
+    order = {category: index for index, category in enumerate(TriageCategory)}
+    return tuple(sorted(normalized, key=lambda item: order[item[0]]))
+
+
 def generate_fixed_quota_scenario(
     spec: ScenarioSpec,
     *,
-    quotas: Mapping[TriageCategory, int],
+    quotas: Mapping[TriageCategory, int] | FixedQuotaConfig,
     seed: int = 0,
 ) -> Scenario:
     """Generate a scenario with exact casualty counts for every category.
@@ -179,13 +241,8 @@ def generate_fixed_quota_scenario(
     if not isinstance(spec, ScenarioSpec):
         raise ValueError("spec must be a ScenarioSpec")
 
-    quota_items = _validated_fixed_quotas(quotas)
-    quota_total = sum(count for _, count in quota_items)
-    if quota_total != spec.casualties:
-        raise ValueError(
-            "fixed quota total must equal spec.casualties "
-            f"({quota_total} != {spec.casualties})"
-        )
+    config = normalize_fixed_quotas(spec, quotas)
+    quota_items = config.quotas
 
     rng = random.Random(f"{seed_value}:fixed-quota-details")
     category_rng = random.Random(f"{seed_value}:fixed-quota-categories")
@@ -230,6 +287,52 @@ def generate_fixed_quota_scenario(
 
     incident = Incident(f"S{seed_value}", scene, casualties)
     return Scenario(network, incident, hospitals, ambulances)
+
+
+def generate_scenario_for_experiment(
+    spec: ScenarioSpec,
+    *,
+    seed: int,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
+    probabilistic_generator=None,
+) -> Scenario:
+    """Select fixed-quota or legacy probabilistic scenario generation once."""
+    seed_value = _require_strict_int(seed, "seed")
+    if seed_value < 0:
+        raise ValueError("seed cannot be negative")
+    if fixed_quotas is None:
+        generator = probabilistic_generator or generate_scenario
+        return generator(spec, seed=seed_value)
+    config = normalize_fixed_quotas(spec, fixed_quotas)
+    return generate_fixed_quota_scenario(spec, quotas=config, seed=seed_value)
+
+
+def fixed_quota_generation_metadata(
+    spec: ScenarioSpec,
+    seed: int,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None,
+) -> dict[str, object]:
+    """Return provenance for one scenario-generation configuration."""
+    seed_value = _require_strict_int(seed, "seed")
+    if fixed_quotas is None:
+        return {
+            "mode": "probabilistic",
+            "quotas": None,
+            "random_streams": {
+                "main": str(seed_value),
+                "needs": f"{seed_value}:needs",
+            },
+        }
+    config = normalize_fixed_quotas(spec, fixed_quotas)
+    return {
+        "mode": "fixed_quota",
+        "quotas": config.as_dict(),
+        "random_streams": {
+            "category": f"{seed_value}:fixed-quota-categories",
+            "details": f"{seed_value}:fixed-quota-details",
+            "needs": f"{seed_value}:needs",
+        },
+    }
 
 
 def generate_scenario(spec: ScenarioSpec, *, seed: int = 0) -> Scenario:

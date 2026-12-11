@@ -7,7 +7,7 @@ import json
 import math
 import platform
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Literal, TypeVar
@@ -26,8 +26,12 @@ from ai_intelligence_lab.fairtriage.benchmark.runner import (
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
     ScenarioSpec,
+    fixed_quota_generation_metadata,
     generate_scenario,
+    generate_scenario_for_experiment,
+    normalize_fixed_quotas,
 )
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
 from ai_intelligence_lab.fairtriage.simulation.repositioning import (
@@ -142,6 +146,7 @@ class PairedRunResult:
     execution_order: tuple[str, str]
     greedy: PolicyRun
     fair_wait: PolicyRun
+    fixed_quotas: FixedQuotaConfig | None = None
 
     @property
     def priority(self) -> PriorityRule:
@@ -464,6 +469,7 @@ def run_paired(
     repositioning_factory: Callable[[], tuple[Repositioning, str]] | None = None,
     horizon: float = DEFAULT_HORIZON,
     source_revision: str | None = None,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
 ) -> PairedRunResult:
     """Run Greedy and FairWait on one generated scenario and shared settings.
 
@@ -498,6 +504,12 @@ def run_paired(
     ):
         raise ValueError("source_revision must be a non-empty string when supplied")
 
+    normalized_fixed_quotas = (
+        normalize_fixed_quotas(spec, fixed_quotas)
+        if fixed_quotas is not None
+        else None
+    )
+
     priority_callbacks = _resolve_callback_pair(
         priority,
         priority_factory,
@@ -513,8 +525,13 @@ def run_paired(
         name="repositioning",
     )
 
-    scenario = generate_scenario(spec, seed=seed)
-    scenario_hash = spec_hash(spec)
+    scenario = generate_scenario_for_experiment(
+        spec,
+        seed=seed,
+        fixed_quotas=normalized_fixed_quotas,
+        probabilistic_generator=generate_scenario,
+    )
+    scenario_hash = spec_hash(spec, fixed_quotas=normalized_fixed_quotas)
     fair_wait_allocator = FairWaitAllocator()
     greedy_id = f"{greedy_allocate.__module__}:{greedy_allocate.__qualname__}"
 
@@ -557,6 +574,7 @@ def run_paired(
         (greedy.policy_name, fair_wait.policy_name),
         greedy,
         fair_wait,
+        normalized_fixed_quotas,
     )
 
 
@@ -630,6 +648,11 @@ def paired_sidecar_dict(pair: PairedRunResult) -> dict[str, object]:
             "seed": pair.seed,
         },
         "shared_settings": {
+            "scenario_generation": fixed_quota_generation_metadata(
+                pair.spec,
+                pair.seed,
+                fixed_quotas=pair.fixed_quotas,
+            ),
             "priority_rule": _callback_setting(pair.priority_callbacks),
             "repositioning_rule": _callback_setting(
                 pair.repositioning_callbacks

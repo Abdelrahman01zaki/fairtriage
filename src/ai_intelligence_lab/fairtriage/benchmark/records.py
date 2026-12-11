@@ -7,14 +7,20 @@ a metric means adding a field with a default: existing records stay valid.
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ai_intelligence_lab.core.numeric import is_finite_number
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.fairness.metrics import (
     CategoryFairness,
     HorizonWaits,
 )
-from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
+from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
+    ScenarioSpec,
+    normalize_fixed_quotas,
+)
 
 SCHEMA_VERSION = 1
 
@@ -40,7 +46,60 @@ def _require_finite_non_negative(value: object, name: str) -> float:
     return float(value)
 
 
-def spec_hash(spec: ScenarioSpec) -> str:
+def generation_manifest(
+    spec_name: str,
+    spec: ScenarioSpec,
+    seed: int,
+    *,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
+) -> dict[str, object]:
+    """Return deterministic JSON-ready standalone generation provenance."""
+    config = (
+        normalize_fixed_quotas(spec, fixed_quotas)
+        if fixed_quotas is not None
+        else None
+    )
+    return {
+        "schema": "fairtriage.generation-manifest",
+        "schema_version": 1,
+        "spec_name": spec_name,
+        "spec_hash": spec_hash(spec, fixed_quotas=config),
+        "seed": seed,
+        "generation": (
+            {
+                "mode": "fixed_quota",
+                "quotas": config.as_dict(),
+                "random_streams": {
+                    "category": f"{seed}:fixed-quota-categories",
+                    "details": f"{seed}:fixed-quota-details",
+                    "needs": f"{seed}:needs",
+                },
+                "generator": "ai_intelligence_lab.fairtriage.scenarios.generator",
+            }
+            if config is not None
+            else {
+                "mode": "probabilistic",
+                "quotas": None,
+                "random_streams": {
+                    "main": str(seed),
+                    "needs": f"{seed}:needs",
+                },
+                "generator": "ai_intelligence_lab.fairtriage.scenarios.generator",
+            }
+        ),
+    }
+
+
+def generation_manifest_json(manifest: dict[str, object]) -> str:
+    """Serialize a generation manifest canonically without writing a file."""
+    return json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def spec_hash(
+    spec: ScenarioSpec,
+    *,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
+) -> str:
     """A stable id for a spec's content, independent of field or weight order."""
     payload = {
         "casualties": spec.casualties,
@@ -59,6 +118,9 @@ def spec_hash(spec: ScenarioSpec) -> str:
     # Added only when set, so every hash made before the field existed is kept.
     if spec.stay_minutes is not None:
         payload["stay_minutes"] = spec.stay_minutes
+    if fixed_quotas is not None:
+        config = normalize_fixed_quotas(spec, fixed_quotas)
+        payload["fixed_quotas"] = config.as_dict()
     canonical = json.dumps(payload, sort_keys=True, allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
