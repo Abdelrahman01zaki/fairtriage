@@ -38,6 +38,10 @@ from ai_intelligence_lab.fairtriage.simulation.scenario import (
 )
 from ai_intelligence_lab.fairtriage.simulation.state import WorldState
 from ai_intelligence_lab.fairtriage.simulation.trace import DecisionStep
+from ai_intelligence_lab.fairtriage.transport.fair_wait import (
+    FairWaitAllocationContext,
+    FairWaitAllocator,
+)
 from ai_intelligence_lab.fairtriage.transport.priority import PriorityRule, by_urgency
 from ai_intelligence_lab.fairtriage.transport.problem import (
     build_transport_problem,
@@ -49,7 +53,7 @@ from ai_intelligence_lab.simulation.event_queue import EventQueue
 def simulate(
     scenario: Scenario,
     *,
-    allocator: Allocator = greedy_allocate,
+    allocator: Allocator | FairWaitAllocator = greedy_allocate,
     repositioning: Repositioning = return_to_base,
     priority: PriorityRule = by_urgency,
     trace: bool = False,
@@ -79,7 +83,7 @@ class _Run:
     def __init__(
         self,
         scenario: Scenario,
-        allocator: Allocator,
+        allocator: Allocator | FairWaitAllocator,
         repositioning: Repositioning,
         priority: PriorityRule,
         trace: bool,
@@ -195,7 +199,17 @@ class _Run:
             free_beds=free_beds,
             minutes_to=self._minutes_to,
         )
-        allocation = self._allocator(problem)
+        if isinstance(self._allocator, FairWaitAllocator):
+            context = FairWaitAllocationContext.from_problem(
+                problem,
+                decision_time=now,
+                synthetic_categories={
+                    casualty.id: casualty.category.name for casualty in waiting
+                },
+            )
+            allocation = self._allocator.allocate(problem, context)
+        else:
+            allocation = self._allocator(problem)
         validate_allocation(problem, allocation)
 
         for casualty in waiting:

@@ -11,13 +11,14 @@ from ai_intelligence_lab.fairtriage.simulation.repositioning import (
     Repositioning,
     return_to_base,
 )
+from ai_intelligence_lab.fairtriage.transport.fair_wait import FairWaitAllocator
 from ai_intelligence_lab.fairtriage.transport.priority import PriorityRule, by_urgency
 
 
 @dataclass(frozen=True, slots=True)
 class Policy:
     name: str
-    allocator: Allocator
+    allocator: Allocator | FairWaitAllocator
     repositioning: Repositioning = return_to_base
     priority: PriorityRule = by_urgency
 
