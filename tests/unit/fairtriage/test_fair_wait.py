@@ -48,6 +48,116 @@ def test_context_uses_exact_difference_of_the_finite_float_values():
     assert item.waiting_age != Fraction.from_float(0.7 - 0.1)
 
 
+@pytest.mark.parametrize(
+    ("arrival", "decision_time", "expected_age"),
+    [
+        (2**53, 2**53 + 1, 1),
+        (2**100, 2**100 + 12_345_678, 12_345_678),
+    ],
+)
+def test_context_preserves_exact_large_integer_timestamps(
+    arrival, decision_time, expected_age
+):
+    problem = AllocationProblem(
+        (Demand("d", 0, arrived_at=arrival),),
+        (Resource("r", 1),),
+        {("d", "r"): 1.0},
+    )
+
+    context = make_context(problem, now=decision_time)
+
+    assert context.decision_time == decision_time
+    assert context.demands[0].arrived_at == arrival
+    assert context.demands[0].waiting_age == Fraction(expected_age)
+
+
+def test_integer_and_float_timestamps_keep_expected_waits():
+    integer_problem = AllocationProblem(
+        (Demand("integer", 0, arrived_at=10),),
+        (Resource("r", 1),),
+        {},
+    )
+
+    integer_context = make_context(integer_problem, now=13)
+
+    assert integer_context.demands[0].waiting_age == Fraction(3)
+
+
+@pytest.mark.parametrize(
+    ("arrival", "decision_time"),
+    [(10, 13.0), (10.0, 13)],
+)
+def test_mixed_integer_and_float_timestamps_keep_exact_wait(arrival, decision_time):
+    problem = AllocationProblem(
+        (Demand("d", 0, arrived_at=arrival),),
+        (Resource("r", 1),),
+        {},
+    )
+
+    context = make_context(problem, now=decision_time)
+
+    assert context.demands[0].waiting_age == Fraction(3)
+
+
+def test_equal_integer_and_float_timestamps_have_zero_wait():
+    for timestamp in (17, 0.7, 2**100):
+        problem = AllocationProblem(
+            (Demand("d", 0, arrived_at=timestamp),),
+            (Resource("r", 1),),
+            {},
+        )
+
+        context = make_context(problem, now=timestamp)
+
+        assert context.demands[0].waiting_age == Fraction(0)
+
+
+def test_large_integer_decision_time_before_arrival_is_rejected():
+    problem = AllocationProblem(
+        (Demand("d", 0, arrived_at=2**53 + 1),),
+        (Resource("r", 1),),
+        {},
+    )
+
+    with pytest.raises(ValueError, match="before arrival"):
+        make_context(problem, now=2**53)
+
+
+@pytest.mark.parametrize("bad_time", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_integer_or_float_context_times_remain_rejected(bad_time):
+    problem = AllocationProblem((Demand("d", 0),), (Resource("r", 1),), {})
+
+    with pytest.raises(ValueError, match="decision_time"):
+        make_context(problem, now=bad_time)
+    with pytest.raises(ValueError, match="arrived_at"):
+        FairWaitDemandContext(
+            "d", "RED", bad_time, Fraction(0), frozenset(), ()
+        )
+
+
+def test_large_integer_waiting_age_changes_the_fairness_allocation():
+    arrival = 2**53
+    decision_time = arrival + 1
+    problem = AllocationProblem(
+        (
+            Demand("z-old", 0, arrived_at=arrival),
+            Demand("a-new", 0, arrived_at=decision_time),
+        ),
+        (Resource("only", 1),),
+        {("z-old", "only"): 1.0, ("a-new", "only"): 1.0},
+    )
+    context = make_context(problem, now=decision_time)
+
+    result = FairWaitAllocator().allocate(problem, context)
+
+    assert {item.demand_id: item.waiting_age for item in context.demands} == {
+        "z-old": Fraction(1),
+        "a-new": Fraction(0),
+    }
+    assert result.placement_of("z-old") is not None
+    assert result.placement_of("a-new") is None
+
+
 def test_context_rejects_missing_or_extra_category_metadata():
     problem = AllocationProblem((Demand("d", 0),), (Resource("r", 1),), {})
 
@@ -83,6 +193,13 @@ def test_context_validates_decision_time_arrival_and_exact_waiting_age():
                     metadata.structurally_feasible_hospital_ids,
                 ),
             ),
+        )
+
+
+def test_negative_waiting_age_is_rejected():
+    with pytest.raises(ValueError, match="waiting_age"):
+        FairWaitDemandContext(
+            "d", "RED", 0, Fraction(-1), frozenset(), ()
         )
 
 

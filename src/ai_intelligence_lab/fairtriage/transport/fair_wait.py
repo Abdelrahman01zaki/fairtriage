@@ -26,7 +26,7 @@ from ai_intelligence_lab.core.numeric import is_finite_number
 FAIR_WAIT_ALLOCATOR_ID = "fair_wait_normalized_unmet_exposure_v1"
 
 
-def _finite_non_negative_float(value: object, name: str) -> float:
+def _finite_non_negative_time(value: object, name: str) -> int | float:
     message = f"{name} must be a finite time of zero or more minutes"
     if (
         isinstance(value, bool)
@@ -34,15 +34,15 @@ def _finite_non_negative_float(value: object, name: str) -> float:
         or not is_finite_number(value)
     ):
         raise ValueError(message)
-    converted = float(value)
+    converted = int(value) if isinstance(value, int) else float(value)
     if converted < 0:
         raise ValueError(message)
     return converted
 
 
-def _waiting_age(now: float, arrived_at: float) -> Fraction:
-    """Subtract the exact represented float values, without float rounding."""
-    return Fraction.from_float(now) - Fraction.from_float(arrived_at)
+def _waiting_age(now: int | float, arrived_at: int | float) -> Fraction:
+    """Subtract exact integer or represented float values without rounding."""
+    return Fraction(now) - Fraction(arrived_at)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +51,7 @@ class FairWaitDemandContext:
 
     demand_id: str
     synthetic_category: str
-    arrived_at: float
+    arrived_at: int | float
     waiting_age: Fraction
     needs: frozenset[str]
     structurally_feasible_hospital_ids: tuple[str, ...]
@@ -63,7 +63,7 @@ class FairWaitDemandContext:
             raise ValueError(
                 f"demand {self.demand_id!r}: synthetic category metadata is required"
             )
-        arrived_at = _finite_non_negative_float(
+        arrived_at = _finite_non_negative_time(
             self.arrived_at, f"demand {self.demand_id!r}: arrived_at"
         )
         if not isinstance(self.waiting_age, Fraction) or self.waiting_age < 0:
@@ -115,11 +115,11 @@ class FairWaitDemandContext:
 class FairWaitAllocationContext:
     """The decision-time snapshot needed by the fairness-aware allocator."""
 
-    decision_time: float
+    decision_time: int | float
     demands: tuple[FairWaitDemandContext, ...]
 
     def __post_init__(self) -> None:
-        now = _finite_non_negative_float(self.decision_time, "decision_time")
+        now = _finite_non_negative_time(self.decision_time, "decision_time")
         demands = tuple(self.demands)
         if not demands:
             raise ValueError("a fair-wait allocation context needs at least one demand")
@@ -147,7 +147,7 @@ class FairWaitAllocationContext:
         cls,
         problem: AllocationProblem,
         *,
-        decision_time: float,
+        decision_time: int | float,
         synthetic_categories: Mapping[str, str],
     ) -> FairWaitAllocationContext:
         """Build metadata at an explicit time; reachability ignores capacity.
@@ -157,7 +157,7 @@ class FairWaitAllocationContext:
         Structural feasibility is specialty compatibility plus a non-missing
         route cost, even when the resource currently has zero free capacity.
         """
-        now = _finite_non_negative_float(decision_time, "decision_time")
+        now = _finite_non_negative_time(decision_time, "decision_time")
         demand_ids = {demand.id for demand in problem.demands}
         missing = demand_ids - synthetic_categories.keys()
         if missing:
@@ -174,7 +174,7 @@ class FairWaitAllocationContext:
 
         contexts: list[FairWaitDemandContext] = []
         for demand in problem.demands:
-            arrived_at = _finite_non_negative_float(
+            arrived_at = _finite_non_negative_time(
                 demand.arrived_at, f"demand {demand.id!r}: arrived_at"
             )
             if arrived_at > now:
@@ -241,7 +241,7 @@ class FairWaitAllocator:
             raise ValueError("fair-wait context demand ids do not match the problem")
         for demand_id, metadata in context_by_id.items():
             demand = demands_by_id[demand_id]
-            if metadata.arrived_at != float(demand.arrived_at):
+            if metadata.arrived_at != demand.arrived_at:
                 raise ValueError(
                     "fair-wait context arrival time does not match "
                     f"demand {demand_id!r}"
