@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from ai_intelligence_lab.fairtriage.benchmark.grid import (
@@ -11,6 +13,8 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
     run_grid,
     summarize,
 )
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
 
 
 @pytest.fixture(scope="module")
@@ -72,3 +76,163 @@ def test_an_existing_output_file_is_not_overwritten(tmp_path):
 
     assert main(["run", "--out", str(out), "--seeds", "3"]) == 1
     assert out.read_text(encoding="utf-8") == "keep\n"
+
+
+def test_plain_grid_exposes_explicit_expected_seed_coverage(records):
+    rows = summarize(records, min_pairs=1, expected_seeds=(0, 1, 2))
+
+    assert len(rows) == len(grid_specs())
+    assert all(row.status == "available" for row in rows)
+    assert all(row.coverage is not None for row in rows)
+    assert all(row.coverage.expected_pairs == 3 for row in rows)
+    assert all(row.coverage.complete_record_pairs == 3 for row in rows)
+    assert all(row.coverage.valid_metric_pairs == 3 for row in rows)
+
+
+def test_plain_grid_unknown_manifest_has_unavailable_ratios(records):
+    rows = summarize(records, min_pairs=1)
+
+    assert all(row.coverage is not None for row in rows)
+    assert all(row.coverage.expected_pairs is None for row in rows)
+    assert all(row.coverage.record_pair_coverage is None for row in rows)
+    assert all(row.coverage.valid_pair_coverage is None for row in rows)
+
+
+def test_plain_grid_empty_manifest_has_unavailable_ratios(records):
+    rows = summarize((), min_pairs=1, expected_seeds=())
+
+    assert all(row.coverage is not None for row in rows)
+    assert all(row.coverage.expected_pairs == 0 for row in rows)
+    assert all(row.coverage.record_pair_coverage is None for row in rows)
+
+
+def test_plain_grid_missing_record_stays_sparse_and_visible(records):
+    name = next(iter(grid_specs()))
+    sparse = tuple(
+        record
+        for record in records
+        if not (
+            record.spec_name == name
+            and record.seed == 0
+            and record.policy_name == TRIAGE
+        )
+    )
+
+    rows = summarize(sparse, min_pairs=1, expected_seeds=(0, 1, 2))
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "available"
+    assert row.coverage is not None
+    assert row.coverage.missing_record_first == 1
+
+
+def test_plain_grid_zero_valid_pairs_is_unavailable(records):
+    name = next(iter(grid_specs()))
+    sparse = tuple(
+        replace(record, categories=()) if record.spec_name == name else record
+        for record in records
+    )
+
+    rows = summarize(
+        sparse,
+        min_pairs=1,
+        metric="red_gini",
+        expected_seeds=(0, 1, 2),
+    )
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "unavailable"
+    assert row.summary is None
+    assert row.coverage is not None
+    assert row.coverage.valid_metric_pairs == 0
+
+
+def test_plain_grid_insufficient_valid_pairs_is_not_absent(records):
+    rows = summarize(records, min_pairs=10, expected_seeds=(0, 1, 2))
+
+    assert len(rows) == len(grid_specs())
+    assert all(row.status == "insufficient_pairs" for row in rows)
+
+
+def test_plain_grid_arbitrary_seed_manifest_is_explicit(records):
+    sparse = tuple(record for record in records if record.seed in (0, 2))
+    rows = summarize(sparse, min_pairs=1, expected_seeds=(0, 2))
+
+    assert all(row.coverage is not None for row in rows)
+    assert all(row.coverage.expected_pairs == 2 for row in rows)
+
+
+def test_plain_grid_missing_plus_invalid_is_distinguished(records):
+    name = next(iter(grid_specs()))
+    sparse = []
+    for record in records:
+        if record.spec_name != name:
+            sparse.append(record)
+        elif record.seed == 0 and record.policy_name == TRIAGE:
+            sparse.append(replace(record, categories=()))
+        elif record.seed == 0 and record.policy_name == FIRST_COME:
+            category = CategoryFairness(
+                TriageCategory.RED,
+                2,
+                0,
+                1.0,
+                1.0,
+                1.0,
+                float("inf"),
+            )
+            sparse.append(replace(record, categories=(category,), horizon_waits=()))
+        else:
+            sparse.append(record)
+
+    rows = summarize(
+        tuple(sparse),
+        min_pairs=1,
+        metric="red_gini",
+        expected_seeds=(0, 1, 2),
+    )
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "unavailable"
+    assert row.coverage is not None
+    assert row.coverage.missing_metric_first == 1
+    assert row.coverage.invalid_metric_second == 1
+
+
+def test_plain_grid_overflow_difference_is_unavailable_but_metric_is_valid(records):
+    name = next(iter(grid_specs()))
+    sparse = []
+    for record in records:
+        if record.spec_name != name:
+            sparse.append(record)
+            continue
+        gini = 1e308 if record.policy_name == TRIAGE else -1e308
+        category = CategoryFairness(
+            TriageCategory.RED,
+            2,
+            0,
+            1.0,
+            1.0,
+            1.0,
+            gini,
+        )
+        sparse.append(replace(record, categories=(category,), horizon_waits=()))
+
+    rows = summarize(
+        tuple(sparse),
+        min_pairs=1,
+        metric="red_gini",
+        expected_seeds=(0, 1, 2),
+    )
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "unavailable"
+    assert row.summary is None
+    assert row.coverage is not None
+    assert row.coverage.valid_metric_pairs == 3
+
+
+def test_plain_grid_duplicate_record_remains_strict(records):
+    duplicate = (*tuple(records), next(iter(records)))
+
+    with pytest.raises(ValueError, match="two records"):
+        summarize(duplicate, min_pairs=1, expected_seeds=(0, 1, 2))

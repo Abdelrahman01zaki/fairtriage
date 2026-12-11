@@ -16,6 +16,7 @@ need greedy and optimal give identical results, so only greedy is run here.
 
 import argparse
 import hashlib
+import math
 import sys
 import time
 from collections.abc import Iterable, Sequence
@@ -26,8 +27,9 @@ from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
     DEFAULT_METRIC,
     GRID_METRIC_NAMES,
+    Metric,
     metric_by_name,
-    paired_differences,
+    paired_values,
 )
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
@@ -42,6 +44,10 @@ from ai_intelligence_lab.fairtriage.benchmark.stats import (
 from ai_intelligence_lab.fairtriage.benchmark.storage import (
     read_records,
     write_records,
+)
+from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
+    PairCoverage,
+    pair_coverage,
 )
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
@@ -98,7 +104,48 @@ def run_grid(
 @dataclass(frozen=True, slots=True)
 class CellSummary:
     cell: str
-    summary: PairedSummary
+    summary: PairedSummary | None
+    coverage: PairCoverage | None = None
+    status: str = "available"
+
+
+def _finite_differences(
+    records: tuple[RunRecord, ...],
+    spec_name: str,
+    first: str,
+    second: str,
+    measure: Metric,
+) -> list[float]:
+    """Return finite differences without requiring every seed to have both records."""
+    by_seed: dict[int, dict[str, RunRecord]] = {}
+    for record in records:
+        if record.spec_name != spec_name:
+            continue
+        if record.policy_name not in (first, second):
+            continue
+        slot = by_seed.setdefault(record.seed, {})
+        if record.policy_name in slot:
+            raise ValueError(
+                f"seed {record.seed} has two records for policy {record.policy_name!r}"
+            )
+        slot[record.policy_name] = record
+
+    complete: list[RunRecord] = []
+    for slot in by_seed.values():
+        if first in slot and second in slot:
+            if slot[first].spec_hash != slot[second].spec_hash:
+                raise ValueError(f"seed {slot[first].seed} was run on different specs")
+            complete.extend((slot[first], slot[second]))
+
+    pairs = paired_values(tuple(complete), spec_name, first, second, measure)
+    differences: list[float] = []
+    for first_value, second_value in pairs:
+        if first_value is None or second_value is None:
+            continue
+        difference = first_value - second_value
+        if math.isfinite(difference):
+            differences.append(difference)
+    return differences
 
 
 def summarize(
@@ -106,20 +153,52 @@ def summarize(
     *,
     min_pairs: int = 100,
     metric: str = DEFAULT_METRIC,
+    expected_seeds: Iterable[int] | None = None,
 ) -> tuple[CellSummary, ...]:
     """Per cell: triage minus first-come in ``metric`` (default: red served)."""
     kept = tuple(records)
     measure = metric_by_name(metric)
+    planned = tuple(expected_seeds) if expected_seeds is not None else None
     rows: list[CellSummary] = []
     for name in grid_specs():
-        diffs = paired_differences(kept, name, TRIAGE, FIRST_COME, measure)
-        rows.append(CellSummary(name, paired_summary(diffs, min_pairs=min_pairs)))
+        coverage = pair_coverage(
+            kept,
+            name,
+            TRIAGE,
+            FIRST_COME,
+            measure,
+            expected_seeds=planned,
+        )
+        diffs = _finite_differences(kept, name, TRIAGE, FIRST_COME, measure)
+        if len(diffs) == 0:
+            rows.append(CellSummary(name, None, coverage, "unavailable"))
+        elif len(diffs) < min_pairs:
+            rows.append(CellSummary(name, None, coverage, "insufficient_pairs"))
+        else:
+            try:
+                summary = paired_summary(diffs, min_pairs=min_pairs)
+            except ValueError:
+                rows.append(CellSummary(name, None, coverage, "unavailable"))
+            else:
+                rows.append(CellSummary(name, summary, coverage, "available"))
     return tuple(rows)
 
 
 def format_table(rows: Iterable[CellSummary]) -> str:
     lines = ["cell | n mean low high share_pos share_neg"]
     for row in rows:
+        if row.summary is None:
+            coverage = row.coverage
+            expected = (
+                "unknown"
+                if coverage is None or coverage.expected_pairs is None
+                else str(coverage.expected_pairs)
+            )
+            valid = 0 if coverage is None else coverage.valid_metric_pairs
+            lines.append(
+                f"{row.cell} | {row.status} | expected {expected} valid {valid}"
+            )
+            continue
         s = row.summary
         lines.append(
             f"{row.cell} | {s.n} {s.mean:.3f} {s.low:.3f} {s.high:.3f} "
@@ -158,8 +237,25 @@ def _run(out: Path, seeds: int, stay_minutes: float | None) -> int:
     return 0
 
 
-def _summarize(path: Path, min_pairs: int, metric: str) -> int:
-    rows = summarize(read_records(path), min_pairs=min_pairs, metric=metric)
+def _summarize(
+    path: Path,
+    min_pairs: int,
+    metric: str,
+    expected_seeds: Iterable[int] | None,
+) -> int:
+    if expected_seeds is None:
+        rows = summarize(
+            read_records(path),
+            min_pairs=min_pairs,
+            metric=metric,
+        )
+    else:
+        rows = summarize(
+            read_records(path),
+            min_pairs=min_pairs,
+            metric=metric,
+            expected_seeds=expected_seeds,
+        )
     if metric != DEFAULT_METRIC:
         print(f"metric: {metric}")
     print(format_table(rows))
@@ -180,10 +276,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     read.add_argument("path", type=Path)
     read.add_argument("--min-pairs", type=int, default=100)
     read.add_argument("--metric", choices=GRID_METRIC_NAMES, default=DEFAULT_METRIC)
+    read.add_argument(
+        "--seeds",
+        type=int,
+        default=None,
+        help="planned seed count; omitted when the seed manifest is unknown",
+    )
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args.out, args.seeds, args.stay_minutes)
-    return _summarize(args.path, args.min_pairs, args.metric)
+    if args.seeds is not None and args.seeds < 0:
+        print("--seeds must be zero or greater", file=sys.stderr)
+        return 2
+    planned = range(args.seeds) if args.seeds is not None else None
+    return _summarize(args.path, args.min_pairs, args.metric, planned)
 
 
 if __name__ == "__main__":

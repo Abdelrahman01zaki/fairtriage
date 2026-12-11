@@ -105,14 +105,14 @@ def test_each_grid_cli_accepts_every_registered_metric(module, name, monkeypatch
     monkeypatch.setattr(
         module,
         "summarize",
-        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC: (
-            selected.append(metric) or ()
+        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC, expected_seeds=None: (
+            selected.append((metric, expected_seeds)) or ()
         ),
     )
     monkeypatch.setattr(module, "format_table", lambda rows: "table")
 
     assert module.main(["summarize", "saved.jsonl", "--metric", name]) == 0
-    assert selected == [name]
+    assert selected == [(name, None)]
 
 
 @pytest.mark.parametrize("module", GRID_MODULES)
@@ -124,15 +124,32 @@ def test_grid_cli_default_summary_metric_and_output_are_unchanged(
     monkeypatch.setattr(
         module,
         "summarize",
-        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC: (
-            selected.append(metric) or ()
+        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC, expected_seeds=None: (
+            selected.append((metric, expected_seeds)) or ()
         ),
     )
     monkeypatch.setattr(module, "format_table", lambda rows: "legacy table")
 
     assert module.main(["summarize", "saved.jsonl"]) == 0
-    assert selected == [DEFAULT_METRIC]
+    assert selected == [(DEFAULT_METRIC, None)]
     assert capsys.readouterr().out == "legacy table\n"
+
+
+@pytest.mark.parametrize("module", GRID_MODULES)
+def test_grid_cli_passes_explicit_seed_manifest(module, monkeypatch):
+    selected = []
+    monkeypatch.setattr(module, "read_records", lambda path: ())
+    monkeypatch.setattr(
+        module,
+        "summarize",
+        lambda records, *, min_pairs=100, metric=DEFAULT_METRIC, expected_seeds=None: (
+            selected.append(expected_seeds) or ()
+        ),
+    )
+    monkeypatch.setattr(module, "format_table", lambda rows: "table")
+
+    assert module.main(["summarize", "saved.jsonl", "--seeds", "3"]) == 0
+    assert tuple(selected[0]) == (0, 1, 2)
 
 
 @pytest.mark.parametrize("module", GRIDS)

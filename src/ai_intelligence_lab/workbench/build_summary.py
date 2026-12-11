@@ -11,6 +11,7 @@ so every number on the page can be traced to a file.
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from collections import defaultdict
@@ -19,13 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from ai_intelligence_lab.fairtriage.benchmark import grid, grid_specialty
-from ai_intelligence_lab.fairtriage.benchmark.comparison import (
-    Metric,
-    paired_differences,
-)
+from ai_intelligence_lab.fairtriage.benchmark.comparison import Metric
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.stats import PairedSummary
 from ai_intelligence_lab.fairtriage.benchmark.storage import read_records
+from ai_intelligence_lab.fairtriage.benchmark.uncertainty import PairCoverage
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 
@@ -40,14 +39,45 @@ SHIFT_METRIC = (
 )
 
 
-def _cell(
-    name: str, spec: ScenarioSpec, summary: PairedSummary, shift: dict[str, Any]
-) -> dict[str, Any]:
+def _coverage(coverage: PairCoverage | None) -> dict[str, Any]:
+    if coverage is None:
+        return {"available": False}
     return {
+        "expected_pairs": coverage.expected_pairs,
+        "complete_record_pairs": coverage.complete_record_pairs,
+        "valid_metric_pairs": coverage.valid_metric_pairs,
+        "record_pair_coverage": coverage.record_pair_coverage,
+        "valid_pair_coverage": coverage.valid_pair_coverage,
+        "metric_validity_given_complete_records": (
+            coverage.metric_validity_given_complete_records
+        ),
+    }
+
+
+def _cell(
+    name: str,
+    spec: ScenarioSpec,
+    summary: PairedSummary | None,
+    shift: dict[str, Any],
+    *,
+    status: str,
+    coverage: PairCoverage | None,
+) -> dict[str, Any]:
+    identity = {
         "cell": name,
         "beds": spec.beds_per_hospital,
         "ambulances": spec.ambulances,
         "window": spec.report_window,
+    }
+    if summary is None:
+        return {
+            **identity,
+            "status": status,
+            "coverage": _coverage(coverage),
+            **shift,
+        }
+    return {
+        **identity,
         "n": summary.n,
         "mean": summary.mean,
         "low": summary.low,
@@ -67,7 +97,9 @@ def _by_cell(records: Sequence[RunRecord]) -> dict[str, list[RunRecord]]:
 
 def _served(category: TriageCategory) -> Metric:
     def count(record: RunRecord) -> float | None:
-        rows = (c for c in record.categories if c.category is category)
+        rows = tuple(c for c in record.categories if c.category is category)
+        if not rows:
+            return None
         return float(sum(c.transported for c in rows))
 
     return count
@@ -77,15 +109,47 @@ def _shift(
     records: Sequence[RunRecord], cell: str, first: str, second: str
 ) -> dict[str, Any]:
     """Mean change in casualties served per category, first policy minus second."""
-    shift: dict[str, float] = {}
-    pairs = 0
+    by_seed: dict[int, dict[str, RunRecord]] = {}
+    for record in records:
+        if record.spec_name != cell:
+            continue
+        if record.policy_name not in (first, second):
+            continue
+        slot = by_seed.setdefault(record.seed, {})
+        if record.policy_name in slot:
+            raise ValueError(
+                f"seed {record.seed} has two records for policy {record.policy_name!r}"
+            )
+        slot[record.policy_name] = record
+
+    for seed, slot in by_seed.items():
+        if first not in slot or second not in slot:
+            raise ValueError(f"seed {seed} in cell {cell} has a missing policy record")
+        if slot[first].spec_hash != slot[second].spec_hash:
+            raise ValueError(f"seed {seed} was run on different specs")
+
+    shift: dict[str, float | None] = {}
+    shift_n: dict[str, int] = {}
     for category in TriageCategory:
-        diffs = paired_differences(records, cell, first, second, _served(category))
-        if not diffs:
-            raise ValueError(f"cell {cell} has no pairs of {first} and {second}")
-        shift[category.name] = statistics.fmean(diffs)
-        pairs = len(diffs)
-    return {"served_shift": shift, "shift_n": pairs}
+        measure = _served(category)
+        finite_diffs: list[float] = []
+        for slot in by_seed.values():
+            if first not in slot or second not in slot:
+                continue
+            first_value = measure(slot[first])
+            second_value = measure(slot[second])
+            if first_value is None or second_value is None:
+                continue
+            difference = first_value - second_value
+            if math.isfinite(difference):
+                finite_diffs.append(difference)
+        if finite_diffs:
+            shift[category.name] = statistics.fmean(finite_diffs)
+            shift_n[category.name] = len(finite_diffs)
+        else:
+            shift[category.name] = None
+            shift_n[category.name] = 0
+    return {"served_shift": shift, "served_shift_n": shift_n}
 
 
 def _source(path: Path, records: Sequence[RunRecord]) -> dict[str, Any]:
@@ -105,7 +169,16 @@ def _plain_block(path: Path, min_pairs: int) -> dict[str, Any]:
     cells: list[dict[str, Any]] = []
     for r in rows:
         shift = _shift(grouped[r.cell], r.cell, grid.TRIAGE, grid.FIRST_COME)
-        cells.append(_cell(r.cell, specs[r.cell], r.summary, shift))
+        cells.append(
+            _cell(
+                r.cell,
+                specs[r.cell],
+                r.summary,
+                shift,
+                status=r.status,
+                coverage=r.coverage,
+            )
+        )
     return {
         "source": _source(path, records),
         "comparisons": [
@@ -135,6 +208,8 @@ def _specialty_block(path: Path, min_pairs: int) -> dict[str, Any]:
                         specs[r.cell],
                         r.summary,
                         _shift(grouped[r.cell], r.cell, first, second),
+                        status=r.status,
+                        coverage=r.coverage,
                     )
                     for r in rows
                     if r.first == first and r.second == second
