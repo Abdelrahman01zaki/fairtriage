@@ -179,3 +179,26 @@ def test_network_is_immutable():
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         network.roads = ()
+
+
+def test_distance_handles_large_representable_coordinates_and_raises_on_overflow():
+    representable = RoadNetwork(
+        (Junction("A", 0.0, 0.0), Junction("B", 1e308, 1e308)),
+        (),
+    )
+    assert representable.distance("A", "B") == pytest.approx(math.hypot(1e308, 1e308))
+
+    overflowing = RoadNetwork(
+        (Junction("A", -1e308, 0.0), Junction("B", 1e308, 0.0)),
+        (),
+    )
+    with pytest.raises(OverflowError):
+        overflowing.distance("A", "B")
+
+
+@pytest.mark.parametrize("bad", [True, False])
+def test_junction_and_road_reject_boolean_numbers(bad):
+    with pytest.raises(ValueError):
+        Junction("A", bad, 0.0)
+    with pytest.raises(ValueError):
+        Road("A", "B", bad)

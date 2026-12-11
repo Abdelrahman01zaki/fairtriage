@@ -7,11 +7,11 @@ compared step by step.
 Times are minutes since the incident began, like ``Casualty.reported_at``.
 """
 
-import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.domain.ambulance import Ambulance
 from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
 
@@ -27,7 +27,12 @@ class AmbulanceStatus:
     def __post_init__(self) -> None:
         if not self.location:
             raise ValueError(f"ambulance {self.ambulance.id!r} needs a location")
-        if not math.isfinite(self.free_at) or self.free_at < 0:
+        if (
+            isinstance(self.free_at, bool)
+            or not isinstance(self.free_at, (int, float))
+            or not is_finite_number(self.free_at)
+            or self.free_at < 0
+        ):
             raise ValueError(
                 f"ambulance {self.ambulance.id!r}: free_at must be a finite "
                 "time of zero or more minutes"
@@ -59,7 +64,11 @@ class WorldState:
         for hospital_id, taken in dict(self.occupied).items():
             if hospital_id not in beds:
                 raise ValueError(f"beds given for unknown hospital {hospital_id!r}")
-            if not 0 <= taken <= beds[hospital_id]:
+            if (
+                isinstance(taken, bool)
+                or not isinstance(taken, int)
+                or not 0 <= taken <= beds[hospital_id]
+            ):
                 raise ValueError(
                     f"hospital {hospital_id!r} has {beds[hospital_id]} beds "
                     f"but {taken} are marked as taken"

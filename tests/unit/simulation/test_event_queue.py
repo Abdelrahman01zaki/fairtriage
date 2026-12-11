@@ -56,7 +56,9 @@ def test_an_event_may_be_scheduled_at_the_current_time():
     assert queue.pop().payload == "same moment"
 
 
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])
+@pytest.mark.parametrize(
+    "bad", [float("nan"), float("inf"), -1.0, True, False, 10**1000]
+)
 def test_a_bad_time_is_rejected(bad):
     queue: EventQueue[str] = EventQueue()
 

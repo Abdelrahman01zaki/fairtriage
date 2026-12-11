@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.benchmark import grid, grid_specialty
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
@@ -86,7 +87,7 @@ def _chosen(
 
 
 def _digest(data: dict[str, Any]) -> str:
-    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -150,12 +151,27 @@ def _trace(params: dict[str, str]) -> Reply:
     }
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-standard JSON constant {token!r}")
+
+
+def _parse_finite_json_float(token: str) -> float:
+    value = float(token)
+    if not is_finite_number(value):
+        raise ValueError("grid summary contains a non-finite number")
+    return value
+
+
 def _grid_summary() -> Reply:
     try:
         text = SUMMARY_PATH.read_text(encoding="utf-8")
     except OSError:
         return _error(503, "the grid summary file is missing; build it first")
-    data: dict[str, Any] = json.loads(text)
+    data: dict[str, Any] = json.loads(
+        text,
+        parse_constant=_reject_json_constant,
+        parse_float=_parse_finite_json_float,
+    )
     return 200, data
 
 

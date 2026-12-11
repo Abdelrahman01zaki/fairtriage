@@ -29,7 +29,7 @@ def test_hospital_needs_an_id_and_a_location():
         hospital(location="")
 
 
-@pytest.mark.parametrize("bad_beds", [0, -3])
+@pytest.mark.parametrize("bad_beds", [0, -3, True, False, 1.0, 2.5])
 def test_hospital_needs_a_positive_number_of_beds(bad_beds):
     with pytest.raises(ValueError):
         hospital(beds=bad_beds)

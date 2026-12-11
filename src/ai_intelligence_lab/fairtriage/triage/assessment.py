@@ -4,8 +4,9 @@ This is only the observations. Turning them into a triage category is done
 elsewhere, so the inputs and the decision rules can be tested separately.
 """
 
-import math
 from dataclasses import dataclass
+
+from ai_intelligence_lab.core.numeric import is_finite_number
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,5 +36,10 @@ class Assessment:
 
 
 def _require_zero_or_more(name: str, value: float) -> None:
-    if not math.isfinite(value) or value < 0:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not is_finite_number(value)
+        or value < 0
+    ):
         raise ValueError(f"{name} must be a finite number of zero or more")

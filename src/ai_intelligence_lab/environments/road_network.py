@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from ai_intelligence_lab.core.numeric import is_finite_number
+
 
 @dataclass(frozen=True, slots=True)
 class Junction:
@@ -20,7 +22,13 @@ class Junction:
     def __post_init__(self) -> None:
         if not self.id:
             raise ValueError("a junction needs an id")
-        if not (math.isfinite(self.x) and math.isfinite(self.y)):
+        if (
+            isinstance(self.x, bool)
+            or isinstance(self.y, bool)
+            or not isinstance(self.x, (int, float))
+            or not isinstance(self.y, (int, float))
+            or not (is_finite_number(self.x) and is_finite_number(self.y))
+        ):
             raise ValueError(f"junction {self.id!r} needs a finite position")
 
 
@@ -38,7 +46,12 @@ class Road:
             raise ValueError("a road needs a source and a target")
         if self.source == self.target:
             raise ValueError(f"road at {self.source!r} cannot loop back to itself")
-        if not math.isfinite(self.minutes) or self.minutes <= 0:
+        if (
+            isinstance(self.minutes, bool)
+            or not isinstance(self.minutes, (int, float))
+            or not is_finite_number(self.minutes)
+            or self.minutes <= 0
+        ):
             raise ValueError(
                 f"road {self.source!r}-{self.target!r} needs a positive, "
                 "finite travel time"
@@ -120,7 +133,18 @@ class RoadNetwork:
             if name not in self._position:
                 raise ValueError(f"unknown junction {name!r}")
         (x1, y1), (x2, y2) = self._position[first], self._position[second]
-        return math.hypot(x2 - x1, y2 - y1)
+        dx = x2 - x1
+        dy = y2 - y1
+        if is_finite_number(dx) and is_finite_number(dy):
+            dist = math.hypot(dx, dy)
+        else:
+            scale = max(abs(x1), abs(x2), abs(y1), abs(y2))
+            dist = math.hypot(x2 / scale - x1 / scale, y2 / scale - y1 / scale) * scale
+        if not is_finite_number(dist):
+            raise OverflowError(
+                f"distance between {first!r} and {second!r} exceeds finite float range"
+            )
+        return dist
 
     def without_road(self, first: str, second: str) -> "RoadNetwork":
         """A new network with every road between the two junctions removed.

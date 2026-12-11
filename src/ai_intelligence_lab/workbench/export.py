@@ -65,5 +65,5 @@ def export_csv(target: str) -> Download:
 
 
 def _refused(status: int, data: dict[str, Any]) -> Download:
-    body = json.dumps(data).encode("utf-8")
+    body = json.dumps(data, allow_nan=False).encode("utf-8")
     return status, "application/json; charset=utf-8", body, None

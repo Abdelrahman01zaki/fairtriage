@@ -6,9 +6,9 @@ casualty carried to a hospital, with the time of every step, so waiting time
 and fairness can be measured afterwards without running anything again.
 """
 
-import math
 from dataclasses import dataclass
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.environments.road_network import RoadNetwork
 from ai_intelligence_lab.fairtriage.domain.ambulance import Ambulance
 from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
@@ -79,7 +79,12 @@ class Transport:
             self.picked_up_at,
             self.delivered_at,
         ]
-        if not all(math.isfinite(time) for time in times) or times != sorted(times):
+        if not all(
+            not isinstance(time, bool)
+            and isinstance(time, (int, float))
+            and is_finite_number(time)
+            for time in times
+        ) or times != sorted(times):
             raise ValueError(
                 f"transport of {self.casualty_id!r}: times must be finite and "
                 "go from reported to dispatched to picked up to delivered"
@@ -115,6 +120,13 @@ class SimulationResult:
         ids = [item.casualty_id for item in transports] + list(unserved)
         if len(set(ids)) != len(ids):
             raise ValueError("a casualty appears more than once in the result")
+        if (
+            isinstance(self.end_time, bool)
+            or not isinstance(self.end_time, (int, float))
+            or not is_finite_number(self.end_time)
+            or self.end_time < 0
+        ):
+            raise ValueError("end_time must be a finite time of zero or more")
         object.__setattr__(self, "transports", transports)
         object.__setattr__(self, "unserved", unserved)
         object.__setattr__(self, "trace", tuple(self.trace))

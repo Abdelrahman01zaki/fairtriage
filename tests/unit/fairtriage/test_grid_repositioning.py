@@ -11,8 +11,6 @@ from ai_intelligence_lab.fairtriage.benchmark.runner import (
     Experiment,
     run_experiment,
 )
-from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
 
 SEEDS = tuple(range(8))
 
@@ -104,32 +102,17 @@ def test_repositioning_grid_zero_valid_pairs_is_unavailable(
 
 
 def test_repositioning_grid_non_finite_metric_is_not_usable(
-    records: tuple[RunRecord, ...],
+    records: tuple[RunRecord, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     name = next(iter(grid_specs()))
-    sparse = tuple(
-        replace(
-            record,
-            categories=(
-                CategoryFairness(
-                    TriageCategory.RED,
-                    2,
-                    0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    float("-inf"),
-                ),
-            ),
-            horizon_waits=(),
-        )
-        if record.spec_name == name
-        else record
-        for record in records
+    monkeypatch.setattr(
+        gr,
+        "metric_by_name",
+        lambda _name: lambda r: float("-inf") if r.spec_name == name else 0.0,
     )
 
     rows = gr.summarize(
-        sparse,
+        records,
         min_pairs=1,
         metric="red_gini",
         expected_seeds=SEEDS,

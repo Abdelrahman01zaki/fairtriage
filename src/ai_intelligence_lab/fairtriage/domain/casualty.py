@@ -7,9 +7,9 @@ has waited, because waiting time is what the fairness measures are built on.
 words as ``Hospital.specialties``. It is empty when no special care is needed.
 """
 
-import math
 from dataclasses import dataclass
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 
 
@@ -25,7 +25,12 @@ class Casualty:
             raise ValueError("a casualty needs an id")
         if not isinstance(self.category, TriageCategory):
             raise ValueError(f"casualty {self.id!r}: category must be a TriageCategory")
-        if not math.isfinite(self.reported_at) or self.reported_at < 0:
+        if (
+            isinstance(self.reported_at, bool)
+            or not isinstance(self.reported_at, (int, float))
+            or not is_finite_number(self.reported_at)
+            or self.reported_at < 0
+        ):
             raise ValueError(
                 f"casualty {self.id!r}: reported_at must be a finite time "
                 "of zero or more minutes"
@@ -36,7 +41,12 @@ class Casualty:
 
     def waited(self, now: float) -> float:
         """Minutes this casualty has been waiting at time ``now``."""
-        if not math.isfinite(now) or now < self.reported_at:
+        if (
+            isinstance(now, bool)
+            or not isinstance(now, (int, float))
+            or not is_finite_number(now)
+            or now < self.reported_at
+        ):
             raise ValueError(
                 f"casualty {self.id!r}: time {now} is before it was reported"
             )

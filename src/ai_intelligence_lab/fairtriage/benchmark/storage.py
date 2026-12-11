@@ -6,9 +6,10 @@ default, which is why every later field of RunRecord must have one.
 """
 
 import json
+import math
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord, to_json_dict
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
@@ -18,11 +19,40 @@ from ai_intelligence_lab.fairtriage.fairness.metrics import (
 )
 
 
+def _reject_json_constant(token: str) -> NoReturn:
+    raise ValueError(f"non-standard JSON constant {token!r}")
+
+
+def _parse_finite_json_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON float")
+    return value
+
+
+def _parse_category(item: Any) -> TriageCategory:
+    if not isinstance(item, dict):
+        raise TypeError("category entry must be a JSON object")
+    name = item["category"]
+    if not isinstance(name, str):
+        raise TypeError("category name must be a string")
+    return TriageCategory[name]
+
+
+def _require_rows(raw: object, field: str) -> list[Any]:
+    if not isinstance(raw, list):
+        raise TypeError(f"{field} must be a JSON array")
+    return raw
+
+
 def from_json_dict(row: dict[str, Any]) -> RunRecord:
     """The inverse of ``to_json_dict``; missing optional fields take defaults."""
+    if not isinstance(row, dict):
+        raise TypeError("record row must be a JSON object")
+    raw_categories = _require_rows(row["categories"], "categories")
     categories = tuple(
         CategoryFairness(
-            TriageCategory[item["category"]],
+            _parse_category(item),
             item["transported"],
             item["unserved"],
             item["mean_wait"],
@@ -32,17 +62,19 @@ def from_json_dict(row: dict[str, Any]) -> RunRecord:
             item.get("mean_to_hospital"),
             item.get("worst_to_hospital"),
         )
-        for item in row["categories"]
+        for item in raw_categories
     )
+    raw_horizon_waits = _require_rows(row.get("horizon_waits", []), "horizon_waits")
     horizon_waits = tuple(
         HorizonWaits(
-            TriageCategory[item["category"]],
+            _parse_category(item),
             item["count"],
             item["mean_wait"],
             item["gini"],
         )
-        for item in row.get("horizon_waits", [])
+        for item in raw_horizon_waits
     )
+    horizon = row.get("horizon", 0.0)
     return RunRecord(
         row["schema_version"],
         row["spec_name"],
@@ -54,7 +86,7 @@ def from_json_dict(row: dict[str, Any]) -> RunRecord:
         row["end_time"],
         categories,
         horizon_waits,
-        row.get("horizon", 0.0),
+        horizon,
     )
 
 
@@ -66,7 +98,8 @@ def write_records(path: Path, records: Iterable[RunRecord]) -> int:
     count = 0
     with path.open("x", encoding="utf-8", newline="\n") as handle:
         for record in records:
-            handle.write(json.dumps(to_json_dict(record), sort_keys=True) + "\n")
+            line = json.dumps(to_json_dict(record), sort_keys=True, allow_nan=False)
+            handle.write(line + "\n")
             count += 1
     return count
 
@@ -79,7 +112,12 @@ def read_records(path: Path) -> tuple[RunRecord, ...]:
             if not line.strip():
                 continue
             try:
-                records.append(from_json_dict(json.loads(line)))
+                loaded = json.loads(
+                    line,
+                    parse_constant=_reject_json_constant,
+                    parse_float=_parse_finite_json_float,
+                )
+                records.append(from_json_dict(loaded))
             except (KeyError, ValueError, TypeError) as error:
                 raise ValueError(f"{path}: line {number}: {error!r}") from error
     return tuple(records)

@@ -7,6 +7,8 @@ from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
 from ai_intelligence_lab.fairtriage.domain.incident import Incident
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.fairness.metrics import (
+    CategoryFairness,
+    HorizonWaits,
     fairness_report,
     gini,
     horizon_fairness,
@@ -274,3 +276,131 @@ def test_equal_waits_of_unserved_casualties_have_no_inequality():
 
     assert red.mean_wait == 20.0
     assert red.gini == pytest.approx(0.0)
+
+
+def test_even_median_of_extreme_finite_waits_does_not_overflow():
+    extreme_incident = Incident(
+        "I-extreme",
+        "SCENE",
+        (
+            Casualty("R1", RED, 0.0),
+            Casualty("R2", RED, 0.0),
+        ),
+    )
+    extreme_result = make_result(
+        [
+            make_transport("R1", RED, 0.0, 1e308),
+            make_transport("R2", RED, 0.0, 1e308),
+        ],
+        [],
+    )
+
+    red = fairness_report(extreme_incident, extreme_result).category(RED)
+
+    assert red is not None
+    assert red.median_wait == 1e308
+
+
+def test_gini_extreme_finite_values_do_not_overflow_to_zero():
+    assert gini([0.0, 1e308]) == pytest.approx(0.5)
+    assert gini([1e308, 1e308, 1e308]) == 0.0
+    assert gini([0.0] * 99 + [1e308]) == pytest.approx(0.99)
+    assert gini([1e308]) == 0.0
+
+
+@pytest.mark.parametrize(
+    "bad", [True, False, float("inf"), float("-inf"), float("nan")]
+)
+def test_gini_rejects_booleans_and_non_finite_values(bad):
+    with pytest.raises(ValueError):
+        gini([1.0, bad])
+
+
+def test_gini_rejects_an_unrepresentably_large_integer():
+    with pytest.raises(ValueError):
+        gini([10**1000])
+
+
+def test_served_fraction_is_none_for_empty_denominator():
+    empty = CategoryFairness(RED, 0, 0, None, None, None, None)
+    zero_served = CategoryFairness(RED, 0, 2, None, None, None, None)
+
+    assert empty.served_fraction is None
+    assert zero_served.served_fraction == 0.0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"transported": True},
+        {"transported": 1.0},
+        {"transported": -1},
+        {"unserved": False},
+        {"unserved": 1.5},
+        {"unserved": -1},
+        {"mean_wait": float("nan")},
+        {"median_wait": float("inf")},
+        {"worst_wait": -0.1},
+        {"mean_wait": True},
+        {"gini": float("nan")},
+        {"gini": float("inf")},
+        {"gini": -0.1},
+        {"gini": 1.1},
+        {"mean_to_hospital": float("-inf")},
+        {"worst_to_hospital": True},
+    ],
+)
+def test_category_fairness_rejects_invalid_numeric_contracts(kwargs):
+    defaults = {
+        "category": RED,
+        "transported": 1,
+        "unserved": 1,
+        "mean_wait": 1.0,
+        "median_wait": 1.0,
+        "worst_wait": 1.0,
+        "gini": None,
+    }
+    defaults.update(kwargs)
+    with pytest.raises(ValueError):
+        CategoryFairness(**defaults)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"count": True},
+        {"count": 2.0},
+        {"count": -1},
+        {"mean_wait": float("nan")},
+        {"mean_wait": float("inf")},
+        {"mean_wait": -1.0},
+        {"mean_wait": False},
+        {"gini": float("nan")},
+        {"gini": 1.5},
+    ],
+)
+def test_horizon_waits_rejects_invalid_numeric_contracts(kwargs):
+    defaults = {"category": RED, "count": 2, "mean_wait": 1.0, "gini": 0.0}
+    defaults.update(kwargs)
+    with pytest.raises(ValueError):
+        HorizonWaits(**defaults)
+
+
+def test_category_and_horizon_metrics_reject_unrepresentably_large_integers():
+    huge_integer = 10**1000
+    category_values = {
+        "category": RED,
+        "transported": 1,
+        "unserved": 0,
+        "mean_wait": huge_integer,
+        "median_wait": 1.0,
+        "worst_wait": 1.0,
+        "gini": None,
+    }
+
+    with pytest.raises(ValueError):
+        CategoryFairness(**category_values)
+    with pytest.raises(ValueError):
+        HorizonWaits(RED, 1, huge_integer, None)
+    with pytest.raises(ValueError):
+        waits_to_horizon(INCIDENT, RESULT, huge_integer)

@@ -91,7 +91,7 @@ def test_route_needs_at_least_one_junction():
         Route((), 1.0)
 
 
-@pytest.mark.parametrize("bad_minutes", [-1.0, math.nan])
+@pytest.mark.parametrize("bad_minutes", [-1.0, math.nan, math.inf, True, False])
 def test_route_time_must_be_a_real_number_of_zero_or_more(bad_minutes):
     with pytest.raises(ValueError):
         Route(("A",), bad_minutes)
@@ -162,3 +162,30 @@ def test_astar_finds_the_same_time_as_plain_dijkstra_between_every_pair():
 
             assert route is not None
             assert route.minutes == pytest.approx(dijkstra(network, source, target))
+
+
+def test_speed_overflow_in_fastest_speed_raises_overflow_error():
+    network = RoadNetwork(
+        (Junction("A", 0.0, 0.0), Junction("B", 100.0, 0.0)),
+        (Road("A", "B", 1e-308),),
+    )
+
+    with pytest.raises(OverflowError):
+        find_route(network, "A", "B")
+
+
+def test_heuristic_overflow_raises_overflow_error():
+    network = RoadNetwork(
+        (
+            Junction("A", 0.0, 0.0),
+            Junction("B", 1.0, 0.0),
+            Junction("C", 100.0, 0.0),
+        ),
+        (
+            Road("A", "B", 1e308),
+            Road("B", "C", 1e308),
+        ),
+    )
+
+    with pytest.raises(OverflowError):
+        find_route(network, "A", "C")

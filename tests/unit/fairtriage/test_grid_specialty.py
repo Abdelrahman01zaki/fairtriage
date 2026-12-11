@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+import ai_intelligence_lab.fairtriage.benchmark.grid_specialty as grid_specialty_module
 from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
     COMPARISONS,
     GREEDY,
@@ -15,8 +16,6 @@ from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
     run_grid,
     summarize,
 )
-from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
 
 
 @pytest.fixture(scope="module")
@@ -105,31 +104,16 @@ def test_specialty_grid_zero_valid_pairs_is_unavailable(records):
     assert all(row.summary is None for row in rows if row.cell == name)
 
 
-def test_specialty_grid_non_finite_metric_is_not_usable(records):
+def test_specialty_grid_non_finite_metric_is_not_usable(records, monkeypatch):
     name = next(iter(grid_specs()))
-    sparse = tuple(
-        replace(
-            record,
-            categories=(
-                CategoryFairness(
-                    TriageCategory.RED,
-                    2,
-                    0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    float("inf"),
-                ),
-            ),
-            horizon_waits=(),
-        )
-        if record.spec_name == name
-        else record
-        for record in records
+    monkeypatch.setattr(
+        grid_specialty_module,
+        "metric_by_name",
+        lambda _name: lambda r: float("inf") if r.spec_name == name else 0.0,
     )
 
     rows = summarize(
-        sparse,
+        records,
         min_pairs=1,
         metric="red_gini",
         expected_seeds=(0, 1),

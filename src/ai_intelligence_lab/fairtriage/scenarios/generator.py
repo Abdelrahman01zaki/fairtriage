@@ -13,6 +13,7 @@ import math
 import random
 from dataclasses import dataclass
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.environments.road_network import Junction, Road, RoadNetwork
 from ai_intelligence_lab.fairtriage.domain.ambulance import Ambulance
 from ai_intelligence_lab.fairtriage.domain.casualty import Casualty
@@ -29,6 +30,20 @@ _EQUAL_WEIGHTS = tuple((category, 1.0) for category in TriageCategory)
 
 # The one specialty a special hospital offers and a casualty may need.
 _SPECIALTY: frozenset[str] = frozenset({"burns"})
+
+
+def _require_strict_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _require_finite_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite real number")
+    if not is_finite_number(value):
+        raise ValueError(f"{name} must be a finite real number")
+    return float(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +64,16 @@ class ScenarioSpec:
     stay_minutes: float | None = None
 
     def __post_init__(self) -> None:
+        for name in (
+            "casualties",
+            "hospitals",
+            "beds_per_hospital",
+            "ambulances",
+            "junctions",
+            "extra_roads",
+            "special_hospitals",
+        ):
+            _require_strict_int(getattr(self, name), name)
         for name in ("casualties", "hospitals", "beds_per_hospital", "ambulances"):
             if getattr(self, name) < 1:
                 raise ValueError(f"{name} must be at least 1")
@@ -61,8 +86,8 @@ class ScenarioSpec:
 
         if not 0 <= self.special_hospitals <= self.hospitals:
             raise ValueError("special_hospitals must be between 0 and hospitals")
-        share = self.special_need_share
-        if not math.isfinite(share) or not 0.0 <= share <= 1.0:
+        share = _require_finite_real(self.special_need_share, "special_need_share")
+        if not 0.0 <= share <= 1.0:
             raise ValueError("special_need_share must be between 0 and 1")
         if share > 0 and self.special_hospitals == 0:
             raise ValueError("a need that no hospital offers cannot be met")
@@ -71,11 +96,14 @@ class ScenarioSpec:
         most = pairs - (self.junctions - 1)
         if not 0 <= self.extra_roads <= most:
             raise ValueError(f"extra_roads must be between 0 and {most}")
-        if not math.isfinite(self.report_window) or self.report_window < 0:
+        window = _require_finite_real(self.report_window, "report_window")
+        if window < 0:
             raise ValueError("report_window must be a finite time of zero or more")
         stay = self.stay_minutes
-        if stay is not None and not 0 < stay < math.inf:
-            raise ValueError("stay_minutes must be a positive, finite number")
+        if stay is not None:
+            stay_value = _require_finite_real(stay, "stay_minutes")
+            if stay_value <= 0:
+                raise ValueError("stay_minutes must be a positive, finite number")
 
         weights = tuple(self.category_weights)
         if not weights:
@@ -87,18 +115,25 @@ class ScenarioSpec:
             if category in seen:
                 raise ValueError(f"category {category.name} is weighted twice")
             seen.add(category)
-            if not math.isfinite(weight) or weight < 0:
+            weight_value = _require_finite_real(weight, "category weight")
+            if weight_value < 0:
                 raise ValueError("a category weight must be finite and zero or more")
-        if sum(weight for _, weight in weights) <= 0:
+        total_weight = sum(weight for _, weight in weights)
+        if not is_finite_number(total_weight):
+            raise ValueError("category weight total must be finite")
+        if total_weight <= 0:
             raise ValueError("at least one category needs a weight above zero")
         object.__setattr__(self, "category_weights", weights)
 
 
 def generate_scenario(spec: ScenarioSpec, *, seed: int = 0) -> Scenario:
     """Draw one scenario. The same ``spec`` and ``seed`` give the same one."""
-    rng = random.Random(seed)
+    seed_value = _require_strict_int(seed, "seed")
+    if seed_value < 0:
+        raise ValueError("seed cannot be negative")
+    rng = random.Random(seed_value)
     # Needs have their own stream, so adding them moves no draw of the main one.
-    needs_rng = random.Random(f"{seed}:needs")
+    needs_rng = random.Random(f"{seed_value}:needs")
     special = needs_rng.sample(range(spec.hospitals), spec.special_hospitals)
     network = _network(spec, rng)
     names = [junction.id for junction in network.junctions]

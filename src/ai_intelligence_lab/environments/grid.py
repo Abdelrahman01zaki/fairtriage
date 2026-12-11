@@ -1,9 +1,10 @@
 """Rectangular grid world used by the search algorithms."""
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
+
+from ai_intelligence_lab.core.numeric import is_finite_number
 
 Position = tuple[int, int]  # (row, column)
 
@@ -52,7 +53,12 @@ class Grid:
                 raise ValueError(f"weighted cell {cell} is outside the grid")
             if cell in self.walls:
                 raise ValueError(f"weighted cell {cell} is a wall")
-            if not math.isfinite(weight) or weight <= 0:
+            if (
+                isinstance(weight, bool)
+                or not isinstance(weight, (int, float))
+                or not is_finite_number(weight)
+                or weight <= 0
+            ):
                 raise ValueError(f"weight for {cell} must be positive and finite")
 
     def in_bounds(self, cell: Position) -> bool:

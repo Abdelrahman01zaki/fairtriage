@@ -16,11 +16,20 @@ import heapq
 from collections.abc import Callable, Iterator
 from itertools import count
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.algorithms.search.paths import build_path
 from ai_intelligence_lab.algorithms.search.space import Node, SearchSpace
 from ai_intelligence_lab.core.events import AlgorithmEvent, EventType
 
 Heuristic = Callable[[Node], float]
+
+
+def _require_finite_number(value: object, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{what} must be a finite real number")
+    if not is_finite_number(value):
+        raise ValueError(f"{what} must be finite")
+    return float(value)
 
 
 def best_first(
@@ -33,11 +42,12 @@ def best_first(
     # to compare two nodes or parents.
     tie_breaker = count()
 
+    start_estimate = _require_finite_number(h(start), "heuristic estimate")
     best_known_cost: dict[Node, float] = {start: 0.0}
     parents: dict[Node, Node | None] = {}
     # (f, tie, g, node, parent)
     frontier: list[tuple[float, int, float, Node, Node | None]] = [
-        (h(start), next(tie_breaker), 0.0, start, None)
+        (start_estimate, next(tie_breaker), 0.0, start, None)
     ]
 
     yield AlgorithmEvent(EventType.STARTED, node=start, cost=0.0)
@@ -65,11 +75,21 @@ def best_first(
             if neighbor in parents:
                 continue  # already expanded with its final cost
 
-            new_cost = cost_so_far + space.step_cost(current, neighbor)
+            step = _require_finite_number(
+                space.step_cost(current, neighbor), "step cost"
+            )
+            new_cost = cost_so_far + step
+            if not is_finite_number(new_cost):
+                raise OverflowError("accumulated path cost exceeds finite float range")
             known_cost = best_known_cost.get(neighbor)
 
             if known_cost is not None and new_cost >= known_cost:
                 continue  # we already have an equal-or-cheaper route
+
+            estimate = _require_finite_number(h(neighbor), "heuristic estimate")
+            f_score = new_cost + estimate
+            if not is_finite_number(f_score):
+                raise OverflowError("priority score exceeds finite float range")
 
             event_kind = (
                 EventType.NODE_DISCOVERED
@@ -80,7 +100,7 @@ def best_first(
             heapq.heappush(
                 frontier,
                 (
-                    new_cost + h(neighbor),
+                    f_score,
                     next(tie_breaker),
                     new_cost,
                     neighbor,

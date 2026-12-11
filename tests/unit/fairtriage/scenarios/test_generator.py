@@ -218,3 +218,30 @@ def test_turning_needs_on_changes_nothing_else_about_the_scenario():
         assert [(c.id, c.category, c.reported_at) for c in a.incident.casualties] == [
             (c.id, c.category, c.reported_at) for c in b.incident.casualties
         ]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"casualties": True},
+        {"casualties": 12.0},
+        {"hospitals": True},
+        {"hospitals": 3.0},
+        {"beds_per_hospital": True},
+        {"ambulances": True},
+        {"junctions": 12.0},
+        {"extra_roads": False},
+        {"special_hospitals": False},
+        {"report_window": True},
+        {"stay_minutes": True},
+    ],
+)
+def test_spec_rejects_booleans_and_floats_in_integer_fields(changes):
+    with pytest.raises(ValueError):
+        ScenarioSpec(**changes)
+
+
+@pytest.mark.parametrize("bad_seed", [True, False, 1.5, -1])
+def test_generate_scenario_rejects_invalid_seeds(bad_seed):
+    with pytest.raises(ValueError):
+        generate_scenario(SPEC, seed=bad_seed)

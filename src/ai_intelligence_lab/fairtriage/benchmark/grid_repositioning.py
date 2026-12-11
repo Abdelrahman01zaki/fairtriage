@@ -14,7 +14,6 @@ casualties who have already reported.
 """
 
 import argparse
-import math
 import sys
 import time
 from collections.abc import Iterable, Sequence
@@ -25,9 +24,8 @@ from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
     DEFAULT_METRIC,
     GRID_METRIC_NAMES,
-    Metric,
+    finite_paired_differences,
     metric_by_name,
-    paired_values,
 )
 from ai_intelligence_lab.fairtriage.benchmark.grid import (
     TRIAGE,
@@ -94,45 +92,6 @@ class ComparisonSummary:
     status: str = "available"
 
 
-def _finite_differences(
-    records: tuple[RunRecord, ...],
-    spec_name: str,
-    first: str,
-    second: str,
-    measure: Metric,
-) -> list[float]:
-    """Return finite differences without requiring every seed to have both records."""
-    by_seed: dict[int, dict[str, RunRecord]] = {}
-    for record in records:
-        if record.spec_name != spec_name:
-            continue
-        if record.policy_name not in (first, second):
-            continue
-        slot = by_seed.setdefault(record.seed, {})
-        if record.policy_name in slot:
-            raise ValueError(
-                f"seed {record.seed} has two records for policy {record.policy_name!r}"
-            )
-        slot[record.policy_name] = record
-
-    complete: list[RunRecord] = []
-    for slot in by_seed.values():
-        if first in slot and second in slot:
-            if slot[first].spec_hash != slot[second].spec_hash:
-                raise ValueError(f"seed {slot[first].seed} was run on different specs")
-            complete.extend((slot[first], slot[second]))
-
-    pairs = paired_values(tuple(complete), spec_name, first, second, measure)
-    differences: list[float] = []
-    for first_value, second_value in pairs:
-        if first_value is None or second_value is None:
-            continue
-        difference = first_value - second_value
-        if math.isfinite(difference):
-            differences.append(difference)
-    return differences
-
-
 def summarize(
     records: Iterable[RunRecord],
     *,
@@ -141,6 +100,8 @@ def summarize(
     expected_seeds: Iterable[int] | None = None,
 ) -> tuple[ComparisonSummary, ...]:
     """Per comparison and cell: first minus second in ``metric``."""
+    if isinstance(min_pairs, bool) or not isinstance(min_pairs, int) or min_pairs < 1:
+        raise ValueError("min_pairs must be an integer of at least 1")
     kept = tuple(records)
     measure = metric_by_name(metric)
     planned = tuple(expected_seeds) if expected_seeds is not None else None
@@ -155,8 +116,8 @@ def summarize(
                 measure,
                 expected_seeds=planned,
             )
-            diffs = _finite_differences(kept, name, first, second, measure)
-            if len(diffs) == 0:
+            diffs = finite_paired_differences(kept, name, first, second, measure)
+            if diffs is None or len(diffs) == 0:
                 rows.append(
                     ComparisonSummary(
                         name, first, second, None, coverage, "unavailable"

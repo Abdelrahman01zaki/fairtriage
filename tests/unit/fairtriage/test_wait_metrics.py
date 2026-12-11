@@ -68,6 +68,48 @@ def test_total_horizon_wait_is_none_without_horizon_waits():
     assert total_horizon_wait(_record()) is None
 
 
+def test_total_horizon_wait_raises_on_product_or_sum_overflow():
+    with pytest.raises(OverflowError):
+        total_horizon_wait(_record((2, 1e308)))
+    with pytest.raises(OverflowError):
+        total_horizon_wait(_record((1, 1e308), (1, 1e308)))
+
+
+def test_paired_differences_raises_on_difference_overflow():
+    records = [
+        RunRecord(
+            SCHEMA_VERSION,
+            "s",
+            "h",
+            0,
+            "a",
+            1,
+            0,
+            1.0,
+            (CategoryFairness(TriageCategory.RED, 1, 0, 1.0, 1.0, 1.0, None),),
+        ),
+        RunRecord(
+            SCHEMA_VERSION,
+            "s",
+            "h",
+            0,
+            "b",
+            1,
+            0,
+            1.0,
+            (CategoryFairness(TriageCategory.RED, 1, 0, 1.0, 1.0, 1.0, None),),
+        ),
+    ]
+    with pytest.raises(OverflowError):
+        paired_differences(
+            records,
+            "s",
+            "a",
+            "b",
+            lambda r: 1e308 if r.policy_name == "a" else -1e308,
+        )
+
+
 def test_grid_metric_registry_preserves_core_names_and_default():
     gini_names = tuple(f"{category.name.lower()}_gini" for category in TriageCategory)
     horizon_gini_names = tuple(

@@ -2,6 +2,11 @@ from dataclasses import replace
 
 import pytest
 
+import ai_intelligence_lab.fairtriage.benchmark.grid as grid_module
+from ai_intelligence_lab.fairtriage.benchmark.comparison import (
+    metric_by_name,
+    total_horizon_wait,
+)
 from ai_intelligence_lab.fairtriage.benchmark.grid import (
     FIRST_COME,
     TRIAGE,
@@ -14,7 +19,7 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
     summarize,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
+from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
 
 
 @pytest.fixture(scope="module")
@@ -162,30 +167,31 @@ def test_plain_grid_arbitrary_seed_manifest_is_explicit(records):
     assert all(row.coverage.expected_pairs == 2 for row in rows)
 
 
-def test_plain_grid_missing_plus_invalid_is_distinguished(records):
+def test_plain_grid_missing_plus_invalid_is_distinguished(records, monkeypatch):
     name = next(iter(grid_specs()))
-    sparse = []
-    for record in records:
-        if record.spec_name != name:
-            sparse.append(record)
-        elif record.seed == 0 and record.policy_name == TRIAGE:
-            sparse.append(replace(record, categories=()))
-        elif record.seed == 0 and record.policy_name == FIRST_COME:
-            category = CategoryFairness(
-                TriageCategory.RED,
-                2,
-                0,
-                1.0,
-                1.0,
-                1.0,
-                float("inf"),
-            )
-            sparse.append(replace(record, categories=(category,), horizon_waits=()))
-        else:
-            sparse.append(record)
+    real_measure = metric_by_name("red_gini")
+    sparse = tuple(
+        replace(record, categories=())
+        if record.spec_name == name
+        and record.seed == 0
+        and record.policy_name == TRIAGE
+        else record
+        for record in records
+    )
+
+    def fake_measure(record):
+        if (
+            record.spec_name == name
+            and record.seed == 0
+            and record.policy_name == FIRST_COME
+        ):
+            return float("inf")
+        return real_measure(record)
+
+    monkeypatch.setattr(grid_module, "metric_by_name", lambda _name: fake_measure)
 
     rows = summarize(
-        tuple(sparse),
+        sparse,
         min_pairs=1,
         metric="red_gini",
         expected_seeds=(0, 1, 2),
@@ -198,27 +204,20 @@ def test_plain_grid_missing_plus_invalid_is_distinguished(records):
     assert row.coverage.invalid_metric_second == 1
 
 
-def test_plain_grid_overflow_difference_is_unavailable_but_metric_is_valid(records):
+def test_plain_grid_overflow_difference_is_unavailable_but_metric_is_valid(
+    records, monkeypatch
+):
     name = next(iter(grid_specs()))
-    sparse = []
-    for record in records:
+
+    def fake_measure(record):
         if record.spec_name != name:
-            sparse.append(record)
-            continue
-        gini = 1e308 if record.policy_name == TRIAGE else -1e308
-        category = CategoryFairness(
-            TriageCategory.RED,
-            2,
-            0,
-            1.0,
-            1.0,
-            1.0,
-            gini,
-        )
-        sparse.append(replace(record, categories=(category,), horizon_waits=()))
+            return 0.0
+        return 1e308 if record.policy_name == TRIAGE else -1e308
+
+    monkeypatch.setattr(grid_module, "metric_by_name", lambda _name: fake_measure)
 
     rows = summarize(
-        tuple(sparse),
+        records,
         min_pairs=1,
         metric="red_gini",
         expected_seeds=(0, 1, 2),
@@ -229,6 +228,73 @@ def test_plain_grid_overflow_difference_is_unavailable_but_metric_is_valid(recor
     assert row.summary is None
     assert row.coverage is not None
     assert row.coverage.valid_metric_pairs == 3
+
+
+def test_plain_grid_real_derived_overflow_is_unavailable(records):
+    name = next(iter(grid_specs()))
+    overflowing_waits = (
+        HorizonWaits(TriageCategory.RED, 2, 1e308, 0.0),
+    )
+    overflowing_records = tuple(
+        replace(record, horizon_waits=overflowing_waits)
+        if record.spec_name == name
+        else record
+        for record in records
+    )
+
+    overflowing_record = next(
+        record
+        for record in overflowing_records
+        if record.spec_name == name
+        and record.seed == 0
+        and record.policy_name == TRIAGE
+    )
+    with pytest.raises(OverflowError):
+        total_horizon_wait(overflowing_record)
+
+    rows = summarize(
+        overflowing_records,
+        min_pairs=1,
+        metric="total_wait",
+        expected_seeds=(0, 1, 2),
+    )
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "unavailable"
+    assert row.summary is None
+    assert row.coverage is not None
+    assert row.coverage.valid_metric_pairs == 0
+    assert row.coverage.invalid_metric_first == 3
+    assert row.coverage.invalid_metric_second == 3
+
+
+def test_plain_grid_does_not_swallow_unrelated_runtime_errors(records, monkeypatch):
+    def broken_measure(_record):
+        raise RuntimeError("unrelated programming error")
+
+    monkeypatch.setattr(grid_module, "metric_by_name", lambda _name: broken_measure)
+
+    with pytest.raises(RuntimeError, match="unrelated programming error"):
+        summarize(records, min_pairs=1, metric="red_gini")
+
+
+def test_plain_grid_single_overflow_pair_is_not_silently_dropped(records, monkeypatch):
+    name = next(iter(grid_specs()))
+
+    def fake_measure(record):
+        if record.spec_name != name:
+            return 0.0
+        if record.seed == 0:
+            return 1e308 if record.policy_name == TRIAGE else -1e308
+        return 1.0 if record.policy_name == TRIAGE else 0.0
+
+    monkeypatch.setattr(grid_module, "metric_by_name", lambda _name: fake_measure)
+
+    rows = summarize(records, min_pairs=2, metric="red_gini", expected_seeds=(0, 1, 2))
+    row = next(row for row in rows if row.cell == name)
+
+    assert row.status == "unavailable"
+    assert row.summary is None
 
 
 def test_plain_grid_duplicate_record_remains_strict(records):

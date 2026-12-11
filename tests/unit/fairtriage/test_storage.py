@@ -1,14 +1,20 @@
 import json
+from dataclasses import replace
 
 import pytest
 
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
+from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.runner import run_once
 from ai_intelligence_lab.fairtriage.benchmark.storage import (
+    from_json_dict,
     read_records,
+    to_json_dict,
     write_records,
 )
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 
@@ -43,6 +49,95 @@ def test_records_read_back_equal_to_what_was_written(tmp_path):
     assert write_records(path, records) == len(records)
 
     assert list(read_records(path)) == records
+
+
+def test_historical_sparse_gini_zero_remains_readable_without_rewriting(tmp_path):
+    legacy_row = CategoryFairness(TriageCategory.RED, 1, 1, 2.0, 2.0, 2.0, 0.0)
+    record = RunRecord(SCHEMA_VERSION, "legacy", "h", 0, "p", 1, 1, 5.0, (legacy_row,))
+    payload = to_json_dict(record)
+    payload["future_extension"] = 1.25
+    del payload["horizon_waits"], payload["horizon"]
+    del payload["categories"][0]["mean_to_hospital"]
+    del payload["categories"][0]["worst_to_hospital"]
+    path = tmp_path / "legacy.jsonl"
+    path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+
+    (loaded,) = read_records(path)
+
+    assert loaded.categories[0].transported == 1
+    assert loaded.categories[0].gini == 0.0
+    assert loaded.horizon == 0.0
+    assert loaded.horizon_waits == ()
+
+
+def test_overflowed_float_in_unknown_extension_is_rejected_with_line_number(tmp_path):
+    path = tmp_path / "bad-extension.jsonl"
+    path.write_text('{"categories": [], "future_extension": 1e999}\n', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="line 1"):
+        read_records(path)
+
+
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+def test_non_standard_json_constants_are_rejected_with_line_number(tmp_path, token):
+    record = run_once("scarce", _SCARCE, seed=1, policy=_POLICIES[0])
+    path = tmp_path / "bad.jsonl"
+    write_records(path, [record])
+    good_line = path.read_text(encoding="utf-8")
+    payload = to_json_dict(record)
+    raw = json.dumps(payload).replace(
+        f'"end_time": {payload["end_time"]}', f'"end_time": {token}'
+    )
+    path.write_text(good_line + raw + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="line 2"):
+        read_records(path)
+
+
+def test_write_records_refuses_non_finite_json_tokens(tmp_path, monkeypatch):
+    record = run_once("scarce", _SCARCE, seed=1, policy=_POLICIES[0])
+    bad_dict = to_json_dict(record)
+    bad_dict["end_time"] = float("nan")
+    monkeypatch.setattr(
+        "ai_intelligence_lab.fairtriage.benchmark.storage.to_json_dict",
+        lambda _r: bad_dict,
+    )
+    path = tmp_path / "nan.jsonl"
+
+    with pytest.raises(ValueError, match="Out of range float"):
+        write_records(path, [record])
+
+
+@pytest.mark.parametrize(
+    "bad_fields",
+    [
+        {"schema_version": True},
+        {"schema_version": 1.0},
+        {"seed": True},
+        {"seed": 1.0},
+        {"seed": -1},
+        {"served": False},
+        {"served": 1.5},
+        {"unserved_total": True},
+        {"end_time": float("nan")},
+        {"end_time": float("inf")},
+        {"end_time": -1.0},
+        {"end_time": True},
+        {"horizon": float("nan")},
+        {"horizon": float("inf")},
+        {"horizon": -0.1},
+        {"horizon": False},
+    ],
+)
+def test_run_record_and_json_dict_reject_invalid_types_and_values(bad_fields):
+    record = run_once("scarce", _SCARCE, seed=1, policy=_POLICIES[0])
+    payload = to_json_dict(record)
+    payload.update(bad_fields)
+
+    with pytest.raises(ValueError):
+        from_json_dict(payload)
+    with pytest.raises(ValueError):
+        replace(record, **bad_fields)
 
 
 def test_a_line_from_before_the_horizon_fields_reads_with_defaults(tmp_path):

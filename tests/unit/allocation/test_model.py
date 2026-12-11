@@ -145,3 +145,17 @@ def test_an_allocation_reports_its_placements():
     assert allocation.load("r1") == 2
     assert allocation.load("r2") == 0
     assert allocation.total_cost == pytest.approx(7.0)
+
+
+@pytest.mark.parametrize("bad_int", [True, False, 1.0, 2.5])
+def test_demand_priority_and_resource_capacity_reject_bool_and_float(bad_int):
+    with pytest.raises(ValueError):
+        Demand("d1", bad_int)
+    with pytest.raises(ValueError):
+        Resource("r1", bad_int)
+
+
+@pytest.mark.parametrize("bad_cost", [-1.0, math.nan, math.inf, True])
+def test_placement_rejects_invalid_cost(bad_cost):
+    with pytest.raises(ValueError):
+        Placement("d1", "r1", bad_cost)

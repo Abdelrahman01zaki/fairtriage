@@ -19,21 +19,78 @@ from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.simulation.scenario import SimulationResult
 
 
+def _require_non_negative_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    if value < 0:
+        raise ValueError(f"{name} cannot be negative")
+    return value
+
+
+def _require_finite_non_negative(value: object, name: str) -> float:
+    message = f"{name} must be a finite real number of zero or more"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(message)
+    try:
+        finite_value = float(value)
+    except OverflowError:
+        raise ValueError(message) from None
+    if not math.isfinite(finite_value) or finite_value < 0:
+        raise ValueError(message)
+    return finite_value
+
+
+def _require_optional_finite_non_negative(value: object, name: str) -> float | None:
+    if value is None:
+        return None
+    return _require_finite_non_negative(value, name)
+
+
+def _require_optional_gini(value: object, name: str = "gini") -> float | None:
+    if value is None:
+        return None
+    gini_value = _require_finite_non_negative(value, name)
+    if gini_value > 1.0:
+        raise ValueError(f"{name} must be between 0 and 1")
+    return gini_value
+
+
+def _safe_median(values: Sequence[float]) -> float:
+    """Median of finite non-negative values without overflowing on averaging."""
+    ordered = sorted(values)
+    count = len(ordered)
+    if count == 0:
+        raise ValueError("median needs at least one value")
+    if count % 2:
+        return ordered[count // 2]
+    low = ordered[count // 2 - 1]
+    high = ordered[count // 2]
+    return low + (high - low) / 2.0
+
+
 def gini(values: Sequence[float]) -> float:
     """Inequality of ``values``: 0 when all are equal, near 1 when one has all.
 
-    An empty list, or a list of zeros, has no inequality.
+    An empty list, a single value, or a list of zeros has no inequality. Values
+    are scaled by their maximum before summing so extreme finite magnitudes do
+    not overflow intermediate arithmetic.
     """
-    if any(not math.isfinite(value) or value < 0 for value in values):
-        raise ValueError("gini needs finite values of zero or more")
-    count = len(values)
-    total = sum(values)
-    if count == 0 or total == 0:
+    ordered = sorted(
+        _require_finite_non_negative(value, "gini value") for value in values
+    )
+    count = len(ordered)
+    if count <= 1:
         return 0.0
-    ordered = sorted(values)
-    weighted = sum(rank * value for rank, value in enumerate(ordered, start=1))
+    scale = ordered[-1]
+    if scale == 0.0:
+        return 0.0
+    scaled = [value / scale for value in ordered]
+    total = math.fsum(scaled)
+    numerator = math.fsum(
+        (2 * rank - count - 1) * value for rank, value in enumerate(scaled, start=1)
+    )
     # Rounding can leave a tiny negative number for equal values.
-    return max(0.0, 2 * weighted / (count * total) - (count + 1) / count)
+    return max(0.0, min(1.0, numerator / (count * total)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +99,10 @@ class CategoryFairness:
 
     Waits and times to hospital are None when nobody was served. Every wait,
     time and gini here is over the transported casualties only. Gini is None
-    for fewer than two transported observations. Read it together with
-    ``served_fraction``: a policy that serves fewer can look better.
+    for fewer than two transported observations (though legacy records may hold
+    a stored value). ``served_fraction`` is None when ``transported + unserved``
+    is zero. Read gini together with ``served_fraction``: a policy that serves
+    fewer can look better.
     """
 
     category: TriageCategory
@@ -56,11 +115,25 @@ class CategoryFairness:
     mean_to_hospital: float | None = None
     worst_to_hospital: float | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.category, TriageCategory):
+            raise ValueError("category must be a TriageCategory")
+        _require_non_negative_int(self.transported, "transported")
+        _require_non_negative_int(self.unserved, "unserved")
+        _require_optional_finite_non_negative(self.mean_wait, "mean_wait")
+        _require_optional_finite_non_negative(self.median_wait, "median_wait")
+        _require_optional_finite_non_negative(self.worst_wait, "worst_wait")
+        _require_optional_gini(self.gini)
+        _require_optional_finite_non_negative(self.mean_to_hospital, "mean_to_hospital")
+        _require_optional_finite_non_negative(
+            self.worst_to_hospital, "worst_to_hospital"
+        )
+
     @property
-    def served_fraction(self) -> float:
-        """Share of this category's casualties that were transported."""
+    def served_fraction(self) -> float | None:
+        """Share of this category's casualties that were transported, or None."""
         total = self.transported + self.unserved
-        return self.transported / total if total else 0.0
+        return self.transported / total if total else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +189,7 @@ def fairness_report(incident: Incident, result: SimulationResult) -> FairnessRep
                 len(values),
                 unserved.get(category, 0),
                 statistics.mean(values) if values else None,
-                statistics.median(values) if values else None,
+                _safe_median(values) if values else None,
                 max(values) if values else None,
                 gini(values) if len(values) >= 2 else None,
                 statistics.mean(trip) if trip else None,
@@ -135,7 +208,11 @@ def waits_to_horizon(
     or served after it, counts as ``horizon - reported_at``: nobody drops out of
     the measure because a policy left them unserved.
     """
-    if not math.isfinite(horizon) or horizon <= 0:
+    try:
+        _require_finite_non_negative(horizon, "horizon")
+    except ValueError:
+        raise ValueError("horizon must be a finite time above zero") from None
+    if horizon <= 0:
         raise ValueError("horizon must be a finite time above zero")
     known = {casualty.id for casualty in incident.casualties}
     served = {transport.casualty_id: transport for transport in result.transports}
@@ -171,6 +248,13 @@ class HorizonWaits:
     count: int
     mean_wait: float
     gini: float | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.category, TriageCategory):
+            raise ValueError("category must be a TriageCategory")
+        _require_non_negative_int(self.count, "count")
+        _require_finite_non_negative(self.mean_wait, "mean_wait")
+        _require_optional_gini(self.gini)
 
 
 def horizon_fairness(

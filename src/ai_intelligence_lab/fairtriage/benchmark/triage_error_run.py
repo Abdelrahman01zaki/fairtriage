@@ -14,6 +14,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
 from ai_intelligence_lab.fairtriage.benchmark.stats import paired_summary
 from ai_intelligence_lab.fairtriage.benchmark.triage_error import (
@@ -30,12 +31,22 @@ from ai_intelligence_lab.fairtriage.scenarios.generator import (
 CELLS = ("b1_a2_w0", "b1_a2_w60", "b2_a2_w60")
 RATES = (0.0, 0.05, 0.1, 0.2)
 
-Row = dict[str, float | int]
+Row = dict[str, float | int | None]
 
 
-def _error_shares(
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return numerator / denominator if denominator else None
+
+
+def _format_rate(value: float | int | None) -> str:
+    if value is None:
+        return "unavailable"
+    return f"{float(value):.3f}"
+
+
+def _error_details(
     spec: ScenarioSpec, seeds: Sequence[int], rate: float
-) -> dict[str, float]:
+) -> tuple[dict[str, float | None], dict[str, int]]:
     """Misclassified share, RED seen as another category, other seen as RED."""
     total = wrong = red_total = red_missed = other_total = other_as_red = 0
     for seed in seeds:
@@ -53,11 +64,24 @@ def _error_shares(
                 other_total += count
                 if seen is TriageCategory.RED:
                     other_as_red += count
-    return {
-        "misclassified": wrong / total,
-        "red_seen_as_other": red_missed / red_total if red_total else 0.0,
-        "other_seen_as_red": other_as_red / other_total if other_total else 0.0,
+    shares: dict[str, float | None] = {
+        "misclassified": _ratio(wrong, total),
+        "red_seen_as_other": _ratio(red_missed, red_total),
+        "other_seen_as_red": _ratio(other_as_red, other_total),
     }
+    counts = {
+        "total_casualties": total,
+        "red_total": red_total,
+        "other_total": other_total,
+    }
+    return shares, counts
+
+
+def _error_shares(
+    spec: ScenarioSpec, seeds: Sequence[int], rate: float
+) -> dict[str, float | None]:
+    shares, _ = _error_details(spec, seeds, rate)
+    return shares
 
 
 def run(
@@ -73,8 +97,15 @@ def run(
         spec = specs[cell]
         rows: list[Row] = []
         for rate in rates:
+            if (
+                isinstance(rate, bool)
+                or not isinstance(rate, (int, float))
+                or not is_finite_number(rate)
+                or not 0.0 <= rate <= 1.0
+            ):
+                raise ValueError("error rate must be a finite value between 0 and 1")
             summary = paired_summary(sweep(spec, seeds, rate))
-            shares = _error_shares(spec, seeds, rate)
+            shares, counts = _error_details(spec, seeds, rate)
             row: Row = {
                 "error_rate": rate,
                 "n": summary.n,
@@ -84,7 +115,13 @@ def run(
                 "share_positive": round(summary.share_positive, 6),
                 "share_negative": round(summary.share_negative, 6),
             }
-            row.update({name: round(value, 6) for name, value in shares.items()})
+            row.update(
+                {
+                    name: None if value is None else round(value, 6)
+                    for name, value in shares.items()
+                }
+            )
+            row.update(counts)
             rows.append(row)
         result[cell] = rows
     return result
@@ -103,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "seed_count": args.count,
         "cells": run(seeds),
     }
-    text = json.dumps(payload, sort_keys=True, indent=2) + "\n"
+    text = json.dumps(payload, sort_keys=True, indent=2, allow_nan=False) + "\n"
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(text.encode("utf-8"))
@@ -112,9 +149,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for cell, rows in payload["cells"].items():
         for r in rows:
             print(
-                f"{cell} | {r['error_rate']} {r['n']} {r['mean']:.3f} "
-                f"{r['low']:.3f} {r['high']:.3f} {r['misclassified']:.3f} "
-                f"{r['red_seen_as_other']:.3f} {r['other_seen_as_red']:.3f}"
+                f"{cell} | {r['error_rate']} {r['n']} {_format_rate(r['mean'])} "
+                f"{_format_rate(r['low'])} {_format_rate(r['high'])} "
+                f"{_format_rate(r['misclassified'])} "
+                f"{_format_rate(r['red_seen_as_other'])} "
+                f"{_format_rate(r['other_seen_as_red'])}"
             )
     print("sha256", hashlib.sha256(text.encode("utf-8")).hexdigest())
     return 0

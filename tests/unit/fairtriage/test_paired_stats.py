@@ -1,6 +1,6 @@
 import pytest
 
-from ai_intelligence_lab.fairtriage.benchmark.stats import paired_summary
+from ai_intelligence_lab.fairtriage.benchmark.stats import PairedSummary, paired_summary
 
 
 def test_no_differences_give_a_zero_interval():
@@ -56,3 +56,62 @@ def test_bad_settings_are_refused(settings):
 def test_a_non_finite_difference_is_refused():
     with pytest.raises(ValueError, match="finite"):
         paired_summary([1.0] * 99 + [float("nan")])
+
+
+def test_extreme_finite_differences_preserve_determinism_without_overflow():
+    data = [1e308] * 100
+
+    first = paired_summary(data, seed=5)
+    second = paired_summary(data, seed=5)
+
+    assert first == second
+    assert first.mean == pytest.approx(1e308)
+    assert first.low == pytest.approx(1e308)
+    assert first.high == pytest.approx(1e308)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"resamples": True},
+        {"resamples": 100.0},
+        {"seed": True},
+        {"seed": 1.5},
+        {"min_pairs": True},
+        {"min_pairs": 100.0},
+        {"confidence": True},
+        {"confidence": float("nan")},
+    ],
+)
+def test_paired_summary_rejects_booleans_and_floats_for_int_settings(kwargs):
+    with pytest.raises(ValueError):
+        paired_summary([1.0] * 100, **kwargs)
+
+
+def test_paired_summary_rejects_boolean_differences():
+    with pytest.raises(ValueError):
+        paired_summary([True] * 100)
+
+
+def test_paired_summary_rejects_an_unrepresentably_large_difference():
+    with pytest.raises(ValueError):
+        paired_summary([10**1000] + [0] * 99)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["mean", "low", "high", "share_positive", "share_negative"],
+)
+def test_paired_summary_rejects_unrepresentably_large_numeric_fields(field):
+    fields = {
+        "n": 1,
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "share_positive": 0.0,
+        "share_negative": 0.0,
+    }
+    fields[field] = 10**1000
+
+    with pytest.raises(ValueError):
+        PairedSummary(**fields)

@@ -32,13 +32,17 @@ def test_airway_flag_defaults_to_false():
     assert assessment().breathes_after_airway_opened is False
 
 
-@pytest.mark.parametrize("bad_rate", [-1.0, math.nan, math.inf])
+@pytest.mark.parametrize(
+    "bad_rate", [-1.0, math.nan, math.inf, True, False, 10**1000]
+)
 def test_breathing_rate_must_be_finite_and_not_negative(bad_rate):
     with pytest.raises(ValueError):
         assessment(breaths_per_minute=bad_rate)
 
 
-@pytest.mark.parametrize("bad_refill", [-0.5, math.nan, math.inf])
+@pytest.mark.parametrize(
+    "bad_refill", [-0.5, math.nan, math.inf, True, False, 10**1000]
+)
 def test_capillary_refill_must_be_finite_and_not_negative(bad_refill):
     with pytest.raises(ValueError):
         assessment(capillary_refill_seconds=bad_refill)

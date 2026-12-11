@@ -10,9 +10,10 @@ before it, because the past cannot change.
 
 import heapq
 import itertools
-import math
 from dataclasses import dataclass
 from typing import Generic, TypeVar
+
+from ai_intelligence_lab.core.numeric import is_finite_number
 
 T = TypeVar("T")
 
@@ -40,7 +41,12 @@ class EventQueue(Generic[T]):
         return len(self._heap)
 
     def schedule(self, time: float, payload: T) -> None:
-        if not math.isfinite(time) or time < self._now:
+        if (
+            isinstance(time, bool)
+            or not isinstance(time, (int, float))
+            or not is_finite_number(time)
+            or time < self._now
+        ):
             raise ValueError(
                 f"cannot schedule at {time}: it must be a finite time "
                 f"of {self._now} or later"

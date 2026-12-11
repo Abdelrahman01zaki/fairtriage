@@ -30,6 +30,15 @@ def gini_metric(record):
     return record.categories[0].gini
 
 
+def mapped_metric(values):
+    def measure(record):
+        if not record.categories:
+            return None
+        return values.get((record.seed, record.policy_name), record.categories[0].gini)
+
+    return measure
+
+
 def test_spread_of_the_integers_from_0_to_20():
     values = [float(value) for value in range(20, -1, -1)]
 
@@ -134,9 +143,10 @@ def test_metric_missing_categories_are_mutually_exclusive():
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
 def test_non_finite_metric_values_are_invalid(bad):
-    records = [record(0, "a", gini=bad), record(0, "b", gini=1.0)]
+    records = [record(0, "a"), record(0, "b")]
+    measure = mapped_metric({(0, "a"): bad, (0, "b"): 1.0})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0,))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0,))
 
     assert found.invalid_metric_first == 1
     assert found.invalid_metric_pairs == 1
@@ -146,13 +156,21 @@ def test_non_finite_metric_values_are_invalid(bad):
 
 def test_non_finite_second_and_both_sides_are_distinguished():
     records = [
-        record(0, "a", gini=1.0),
-        record(0, "b", gini=float("inf")),
-        record(1, "a", gini=float("nan")),
-        record(1, "b", gini=float("-inf")),
+        record(0, "a"),
+        record(0, "b"),
+        record(1, "a"),
+        record(1, "b"),
     ]
+    measure = mapped_metric(
+        {
+            (0, "a"): 1.0,
+            (0, "b"): float("inf"),
+            (1, "a"): float("nan"),
+            (1, "b"): float("-inf"),
+        }
+    )
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0, 1))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0, 1))
 
     assert found.invalid_metric_first == 1
     assert found.invalid_metric_second == 2
@@ -241,19 +259,26 @@ def test_paired_values_and_differences_remain_strict_and_zero_preserving():
 
 def test_explicit_manifest_used_counts_both_present_values_regardless_of_finiteness():
     records = [
-        record(0, "a", gini=1.0),
-        record(0, "b", gini=2.0),
-        record(1, "a", gini=float("nan")),
-        record(1, "b", gini=2.0),
+        record(0, "a"),
+        record(0, "b"),
+        record(1, "a"),
+        record(1, "b"),
         record(2, "a", has_red=False),
-        record(2, "b", gini=float("inf")),
+        record(2, "b"),
         record(3, "a", has_red=False),
         record(3, "b", has_red=False),
     ]
-
-    found = pair_coverage(
-        records, "s", "a", "b", gini_metric, expected_seeds=(0, 1, 2, 3)
+    measure = mapped_metric(
+        {
+            (0, "a"): 1.0,
+            (0, "b"): 0.5,
+            (1, "a"): float("nan"),
+            (1, "b"): 0.5,
+            (2, "b"): float("inf"),
+        }
     )
+
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0, 1, 2, 3))
 
     assert found.used == 2
     assert found.seeds == 4
@@ -262,9 +287,10 @@ def test_explicit_manifest_used_counts_both_present_values_regardless_of_finiten
 
 
 def test_missing_first_with_invalid_second_has_overlapping_diagnostics():
-    records = [record(0, "a", has_red=False), record(0, "b", gini=float("inf"))]
+    records = [record(0, "a", has_red=False), record(0, "b")]
+    measure = mapped_metric({(0, "b"): float("inf")})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0,))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0,))
 
     assert found.missing_metric_first == 1
     assert found.invalid_metric_second == 1
@@ -273,9 +299,10 @@ def test_missing_first_with_invalid_second_has_overlapping_diagnostics():
 
 
 def test_missing_second_with_invalid_first_has_overlapping_diagnostics():
-    records = [record(0, "a", gini=float("inf")), record(0, "b", has_red=False)]
+    records = [record(0, "a"), record(0, "b", has_red=False)]
+    measure = mapped_metric({(0, "a"): float("inf")})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0,))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0,))
 
     assert found.missing_metric_second == 1
     assert found.invalid_metric_first == 1
@@ -285,13 +312,21 @@ def test_missing_second_with_invalid_first_has_overlapping_diagnostics():
 
 def test_one_invalid_side_and_one_finite_side_are_distinguished():
     records = [
-        record(0, "a", gini=float("nan")),
-        record(0, "b", gini=1.0),
-        record(1, "a", gini=-2.0),
-        record(1, "b", gini=float("-inf")),
+        record(0, "a"),
+        record(0, "b"),
+        record(1, "a"),
+        record(1, "b"),
     ]
+    measure = mapped_metric(
+        {
+            (0, "a"): float("nan"),
+            (0, "b"): 1.0,
+            (1, "a"): -2.0,
+            (1, "b"): float("-inf"),
+        }
+    )
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0, 1))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0, 1))
 
     assert found.invalid_metric_first == 1
     assert found.invalid_metric_second == 1
@@ -301,12 +336,10 @@ def test_one_invalid_side_and_one_finite_side_are_distinguished():
 
 
 def test_both_invalid_values_are_distinguished_and_counted_once():
-    records = [
-        record(0, "a", gini=float("inf")),
-        record(0, "b", gini=float("-inf")),
-    ]
+    records = [record(0, "a"), record(0, "b")]
+    measure = mapped_metric({(0, "a"): float("inf"), (0, "b"): float("-inf")})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0,))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0,))
 
     assert found.invalid_metric_first == 1
     assert found.invalid_metric_second == 1
@@ -334,9 +367,10 @@ def test_none_none_does_not_increment_invalid_diagnostics():
 
 
 def test_negative_finite_metric_values_are_valid():
-    records = [record(0, "a", gini=-1.0), record(0, "b", gini=-2.0)]
+    records = [record(0, "a"), record(0, "b")]
+    measure = mapped_metric({(0, "a"): -1.0, (0, "b"): -2.0})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric, expected_seeds=(0,))
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0,))
 
     assert found.valid_metric_pairs == 1
     assert found.valid_metric_both == 1
@@ -386,9 +420,10 @@ def test_empty_records_with_non_empty_manifest_are_all_missing_both_records():
 
 
 def test_legacy_fields_without_manifest_include_invalid_values_in_used():
-    records = [record(0, "a", gini=float("nan")), record(0, "b", gini=1.0)]
+    records = [record(0, "a"), record(0, "b")]
+    measure = mapped_metric({(0, "a"): float("nan"), (0, "b"): 1.0})
 
-    found = pair_coverage(records, "s", "a", "b", gini_metric)
+    found = pair_coverage(records, "s", "a", "b", measure)
 
     assert found.seeds == 1
     assert found.used == 1
@@ -400,18 +435,26 @@ def test_legacy_fields_without_manifest_include_invalid_values_in_used():
 def test_invalid_counter_inclusion_exclusion_reconciles():
     records = [
         record(0, "a", has_red=False),
-        record(0, "b", gini=float("inf")),
-        record(1, "a", gini=float("inf")),
+        record(0, "b"),
+        record(1, "a"),
         record(1, "b", has_red=False),
-        record(2, "a", gini=float("inf")),
-        record(2, "b", gini=float("-inf")),
-        record(3, "a", gini=1.0),
-        record(3, "b", gini=2.0),
+        record(2, "a"),
+        record(2, "b"),
+        record(3, "a"),
+        record(3, "b"),
     ]
-
-    found = pair_coverage(
-        records, "s", "a", "b", gini_metric, expected_seeds=(0, 1, 2, 3)
+    measure = mapped_metric(
+        {
+            (0, "b"): float("inf"),
+            (1, "a"): float("inf"),
+            (2, "a"): float("inf"),
+            (2, "b"): float("-inf"),
+            (3, "a"): 1.0,
+            (3, "b"): 0.5,
+        }
     )
+
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0, 1, 2, 3))
 
     assert found.invalid_metric_pairs == (
         found.invalid_metric_first
@@ -422,19 +465,24 @@ def test_invalid_counter_inclusion_exclusion_reconciles():
 
 def test_primary_mutually_exclusive_categories_reconcile_with_invalid_complete_pairs():
     records = [
-        record(0, "a", gini=float("nan")),
-        record(0, "b", gini=1.0),
-        record(1, "a", gini=1.0),
+        record(0, "a"),
+        record(0, "b"),
+        record(1, "a"),
         record(1, "b", has_red=False),
         record(2, "a", has_red=False),
         record(2, "b", has_red=False),
         record(3, "a"),
         record(3, "b"),
     ]
-
-    found = pair_coverage(
-        records, "s", "a", "b", gini_metric, expected_seeds=(0, 1, 2, 3)
+    measure = mapped_metric(
+        {
+            (0, "a"): float("nan"),
+            (0, "b"): 1.0,
+            (1, "a"): 1.0,
+        }
     )
+
+    found = pair_coverage(records, "s", "a", "b", measure, expected_seeds=(0, 1, 2, 3))
 
     classified = (
         found.missing_record_first
@@ -448,3 +496,20 @@ def test_primary_mutually_exclusive_categories_reconcile_with_invalid_complete_p
     )
 
     assert classified == found.expected_pairs
+
+
+def test_spread_handles_extreme_finite_magnitudes_without_overflow():
+    extreme = spread([1e308, -1e308])
+    same_extreme = spread([1e308, 1e308])
+
+    assert extreme.median == 0.0
+    assert extreme.q05 == pytest.approx(-9e307)
+    assert extreme.q95 == pytest.approx(9e307)
+    assert same_extreme == Spread(2, 1e308, 1e308, 1e308, 1e308, 1e308)
+
+
+def test_pair_coverage_rejects_boolean_metric_values():
+    records = [record(0, "a"), record(0, "b")]
+
+    with pytest.raises(ValueError, match="numeric or None"):
+        pair_coverage(records, "s", "a", "b", lambda _r: True, expected_seeds=(0,))

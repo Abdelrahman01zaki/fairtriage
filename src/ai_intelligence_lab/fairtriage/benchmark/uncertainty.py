@@ -4,13 +4,27 @@ many seeds were left out.
 Both functions only read records. They change no metric and write nothing.
 """
 
-import math
 import statistics
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from ai_intelligence_lab.fairtriage.benchmark.comparison import Metric, paired_values
+from ai_intelligence_lab.core.numeric import is_finite_number
+from ai_intelligence_lab.fairtriage.benchmark.comparison import Metric
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
+
+
+def _require_strict_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _require_finite_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be finite")
+    if not is_finite_number(value):
+        raise ValueError(f"{name} must be finite")
+    return float(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,23 +42,47 @@ class Spread:
     minimum: float
     maximum: float
 
+    def __post_init__(self) -> None:
+        count = _require_strict_int(self.n, "n")
+        if count < 1:
+            raise ValueError("n must be at least 1")
+        median = _require_finite_real(self.median, "median")
+        q05 = _require_finite_real(self.q05, "q05")
+        q95 = _require_finite_real(self.q95, "q95")
+        minimum = _require_finite_real(self.minimum, "minimum")
+        maximum = _require_finite_real(self.maximum, "maximum")
+        if not minimum <= q05 <= q95 <= maximum:
+            raise ValueError("spread quantiles must lie within [minimum, maximum]")
+        if not minimum <= median <= maximum:
+            raise ValueError("median must lie within [minimum, maximum]")
+
 
 def spread(values: Sequence[float]) -> Spread:
     """Describe ``values``, for example the differences of two policies."""
     if not values:
         raise ValueError("spread needs at least one value")
-    if any(not math.isfinite(value) for value in values):
-        raise ValueError("values must be finite")
-    ordered = sorted(values)
-    if len(ordered) == 1:
+    ordered = sorted(_require_finite_real(value, "values") for value in values)
+    count = len(ordered)
+    mid = count // 2
+    median = ordered[mid] if count % 2 else ordered[mid - 1] / 2.0 + ordered[mid] / 2.0
+
+    if count == 1:
         # statistics.quantiles refuses a single point before Python 3.13.
         low = high = ordered[0]
     else:
-        cuts = statistics.quantiles(ordered, n=20, method="inclusive")
-        low, high = cuts[0], cuts[-1]
+        scale = max(abs(ordered[0]), abs(ordered[-1]))
+        if scale == 0.0:
+            low = high = 0.0
+        else:
+            scaled = [value / scale for value in ordered]
+            cuts = statistics.quantiles(scaled, n=20, method="inclusive")
+            low = max(ordered[0], min(ordered[-1], cuts[0] * scale))
+            high = max(ordered[0], min(ordered[-1], cuts[-1] * scale))
+            if low > high:
+                low = high
     return Spread(
-        len(ordered),
-        statistics.median(ordered),
+        count,
+        median,
         low,
         high,
         ordered[0],
@@ -109,10 +147,17 @@ def _ratio(numerator: int, denominator: int) -> float | None:
 def _is_invalid_metric_value(value: float | None) -> bool:
     if value is None:
         return False
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("metric values must be numeric or None")
+    return not is_finite_number(value)
+
+
+def _safe_metric_value(record: RunRecord, metric: Metric) -> float | None:
+    """Call a metric while preserving overflow as an invalid metric value."""
     try:
-        return not math.isfinite(value)
-    except (TypeError, ValueError) as error:
-        raise ValueError("metric values must be numeric or None") from error
+        return metric(record)
+    except OverflowError:
+        return float("inf")
 
 
 def pair_coverage(
@@ -163,7 +208,19 @@ def pair_coverage(
             raise ValueError(f"seed {seed} was run on different specs")
 
     if expected_seeds is None:
-        pairs = paired_values(kept, spec_name, first, second, metric)
+        pairs: list[tuple[float | None, float | None]] = []
+        for seed in sorted(by_seed):
+            slot = by_seed[seed]
+            if len(slot) != 2:
+                raise ValueError(f"seed {seed} was not run under both policies")
+            if slot[first].spec_hash != slot[second].spec_hash:
+                raise ValueError(f"seed {seed} was run on different specs")
+            pairs.append(
+                (
+                    _safe_metric_value(slot[first], metric),
+                    _safe_metric_value(slot[second], metric),
+                )
+            )
         complete = len(pairs)
         used = sum(a is not None and b is not None for a, b in pairs)
         missing_first = sum(a is None and b is not None for a, b in pairs)
@@ -255,8 +312,8 @@ def pair_coverage(
             continue
 
         complete_record_pairs += 1
-        first_value = metric(slot[first])
-        second_value = metric(slot[second])
+        first_value = _safe_metric_value(slot[first], metric)
+        second_value = _safe_metric_value(slot[second], metric)
 
         if first_value is None and second_value is None:
             missing_metric_both += 1

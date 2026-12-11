@@ -10,10 +10,27 @@ travel. A pair that is missing from ``cost`` means that demand cannot be served
 by that resource at all.
 """
 
-import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+
+from ai_intelligence_lab.core.numeric import is_finite_number
+
+
+def _require_non_negative_int(value: object, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{what} must be an integer")
+    if value < 0:
+        raise ValueError(f"{what} cannot be negative")
+    return value
+
+
+def _require_finite_non_negative(value: object, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{what} must be finite and not negative")
+    if not is_finite_number(value) or value < 0:
+        raise ValueError(f"{what} must be finite and not negative")
+    return float(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,12 +45,8 @@ class Demand:
     def __post_init__(self) -> None:
         if not self.id:
             raise ValueError("a demand needs an id")
-        if self.priority < 0:
-            raise ValueError(f"demand {self.id!r}: priority cannot be negative")
-        if not math.isfinite(self.arrived_at) or self.arrived_at < 0:
-            raise ValueError(
-                f"demand {self.id!r}: arrived_at must be a finite time of zero or more"
-            )
+        _require_non_negative_int(self.priority, f"demand {self.id!r}: priority")
+        _require_finite_non_negative(self.arrived_at, f"demand {self.id!r}: arrived_at")
         if isinstance(self.needs, str):
             raise ValueError(f"demand {self.id!r}: needs must be a collection")
         object.__setattr__(self, "needs", frozenset(self.needs))
@@ -50,8 +63,7 @@ class Resource:
     def __post_init__(self) -> None:
         if not self.id:
             raise ValueError("a resource needs an id")
-        if self.capacity < 0:
-            raise ValueError(f"resource {self.id!r}: capacity cannot be negative")
+        _require_non_negative_int(self.capacity, f"resource {self.id!r}: capacity")
         if isinstance(self.offers, str):
             raise ValueError(f"resource {self.id!r}: offers must be a collection")
         object.__setattr__(self, "offers", frozenset(self.offers))
@@ -87,7 +99,12 @@ class AllocationProblem:
                 raise ValueError(f"cost given for unknown demand {demand_id!r}")
             if resource_id not in resource_ids:
                 raise ValueError(f"cost given for unknown resource {resource_id!r}")
-            if not math.isfinite(value) or value < 0:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not is_finite_number(value)
+                or value < 0
+            ):
                 raise ValueError(
                     f"cost of {demand_id!r} at {resource_id!r} must be "
                     "finite and not negative"
@@ -110,6 +127,13 @@ class Placement:
     demand_id: str
     resource_id: str
     cost: float
+
+    def __post_init__(self) -> None:
+        if not self.demand_id or not self.resource_id:
+            raise ValueError("a placement needs a demand_id and resource_id")
+        _require_finite_non_negative(
+            self.cost, f"placement cost for {self.demand_id!r}"
+        )
 
 
 @dataclass(frozen=True, slots=True)

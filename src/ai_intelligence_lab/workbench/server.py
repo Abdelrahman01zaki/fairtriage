@@ -40,7 +40,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(*export_csv(self.path))
         elif path.startswith("/api/"):
             status, data = route(self.path)
-            body = json.dumps(data).encode("utf-8")
+            body = json.dumps(data, allow_nan=False).encode("utf-8")
             self._send(status, "application/json; charset=utf-8", body)
         else:
             self._send(404, "text/plain; charset=utf-8", b"not found")

@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.records import (
     SCHEMA_VERSION,
@@ -40,6 +41,15 @@ def run_once(
     horizon: float = DEFAULT_HORIZON,
 ) -> RunRecord:
     """Generate one scenario and run one policy on it."""
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("seed must be a non-negative integer")
+    if (
+        isinstance(horizon, bool)
+        or not isinstance(horizon, (int, float))
+        or not is_finite_number(horizon)
+        or horizon <= 0
+    ):
+        raise ValueError("horizon must be a finite time above zero")
     scenario = generate_scenario(spec, seed=seed)
     result = simulate(
         scenario,
@@ -84,8 +94,12 @@ class Experiment:
             raise ValueError("an experiment needs at least one seed")
         if not self.policies:
             raise ValueError("an experiment needs at least one policy")
+        seeds = tuple(self.seeds)
+        for seed in seeds:
+            if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+                raise ValueError("experiment seeds must be non-negative integers")
         object.__setattr__(self, "specs", MappingProxyType(dict(self.specs)))
-        object.__setattr__(self, "seeds", tuple(self.seeds))
+        object.__setattr__(self, "seeds", seeds)
         object.__setattr__(self, "policies", MappingProxyType(dict(self.policies)))
 
 

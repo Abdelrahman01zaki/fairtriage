@@ -11,8 +11,7 @@ casualty from the moment it is sent, so a hospital is never over-booked. A
 casualty that never gets a place is listed as unserved when the run ends.
 """
 
-import math
-
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.allocation.model import Allocation, Allocator, Placement
 from ai_intelligence_lab.allocation.validation import validate_allocation
@@ -65,7 +64,12 @@ def simulate(
     arrives, and the run ends after the last bed is freed. Without it a bed
     stays taken.
     """
-    if stay_minutes is not None and not 0 < stay_minutes < math.inf:
+    if stay_minutes is not None and (
+        isinstance(stay_minutes, bool)
+        or not isinstance(stay_minutes, (int, float))
+        or not is_finite_number(stay_minutes)
+        or stay_minutes <= 0
+    ):
         raise ValueError("stay_minutes must be a positive, finite number")
     run = _Run(scenario, allocator, repositioning, priority, trace, stay_minutes)
     return run.execute()

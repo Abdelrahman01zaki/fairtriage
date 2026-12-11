@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import cast
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.algorithms.search.best_first import best_first
 from ai_intelligence_lab.core.events import AlgorithmEvent, EventType
 from ai_intelligence_lab.environments.road_network import RoadNetwork
@@ -25,7 +26,12 @@ class Route:
     def __post_init__(self) -> None:
         if not self.path:
             raise ValueError("a route needs at least one junction")
-        if not self.minutes >= 0 or self.minutes == float("inf"):
+        if (
+            isinstance(self.minutes, bool)
+            or not isinstance(self.minutes, (int, float))
+            or not is_finite_number(self.minutes)
+            or self.minutes < 0
+        ):
             raise ValueError("a route needs a finite time of zero or more minutes")
 
     @property
@@ -54,13 +60,17 @@ class _RouteSpace:
 
 def _fastest_speed(network: RoadNetwork) -> float:
     """The most straight-line distance any single road covers per minute."""
-    return max(
-        (
-            network.distance(road.source, road.target) / road.minutes
-            for road in network.roads
-        ),
-        default=0.0,
-    )
+    fastest = 0.0
+    for road in network.roads:
+        speed = network.distance(road.source, road.target) / road.minutes
+        if not is_finite_number(speed):
+            raise OverflowError(
+                f"speed on road {road.source!r}-{road.target!r} "
+                "exceeds finite float range"
+            )
+        if speed > fastest:
+            fastest = speed
+    return fastest
 
 
 def route_events(
@@ -77,7 +87,13 @@ def route_events(
     def estimate(node: str) -> float:
         if speed == 0:
             return 0.0
-        return network.distance(node, target) / speed
+        remaining = network.distance(node, target) / speed
+        if not is_finite_number(remaining):
+            raise OverflowError(
+                f"route heuristic from {node!r} to {target!r} "
+                "exceeds finite float range"
+            )
+        return remaining
 
     return best_first(_RouteSpace(network, source, target), estimate)
 

@@ -20,8 +20,14 @@ class Hospital:
             raise ValueError("a hospital needs an id")
         if not self.location:
             raise ValueError(f"hospital {self.id!r} needs a location")
-        if self.beds <= 0:
-            raise ValueError(f"hospital {self.id!r} needs a positive number of beds")
+        if (
+            isinstance(self.beds, bool)
+            or not isinstance(self.beds, int)
+            or self.beds <= 0
+        ):
+            raise ValueError(
+                f"hospital {self.id!r} needs a positive integer number of beds"
+            )
         if isinstance(self.specialties, str):
             raise ValueError(f"hospital {self.id!r}: specialties must be a collection")
         object.__setattr__(self, "specialties", frozenset(self.specialties))

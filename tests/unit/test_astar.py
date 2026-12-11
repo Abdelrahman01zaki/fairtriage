@@ -1,6 +1,7 @@
 import pytest
 
 from ai_intelligence_lab.algorithms.search.astar import astar
+from ai_intelligence_lab.algorithms.search.best_first import best_first
 from ai_intelligence_lab.algorithms.search.ucs import ucs
 from ai_intelligence_lab.core.events import AlgorithmEvent, EventType
 from ai_intelligence_lab.environments.grid import Grid
@@ -137,3 +138,21 @@ def test_known_cost_strictly_drops_on_every_update():
             if e.node in last:
                 assert e.cost < last[e.node]
             last[e.node] = e.cost
+
+
+def test_best_first_rejects_cost_overflow_and_non_finite_estimates():
+    class OverflowSpace:
+        start = "A"
+        goal = "C"
+
+        def neighbors(self, node):
+            return ("B",) if node == "A" else ("C",) if node == "B" else ()
+
+        def step_cost(self, _source, _target):
+            return 1e308
+
+    with pytest.raises(OverflowError):
+        list(best_first(OverflowSpace(), lambda _n: 0.0))
+
+    with pytest.raises(ValueError):
+        list(best_first(OverflowSpace(), lambda _n: float("nan")))

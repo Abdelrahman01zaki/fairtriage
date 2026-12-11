@@ -9,6 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.fairness.metrics import (
     CategoryFairness,
     HorizonWaits,
@@ -16,6 +17,27 @@ from ai_intelligence_lab.fairtriage.fairness.metrics import (
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 
 SCHEMA_VERSION = 1
+
+
+def _require_strict_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _require_non_negative_int(value: object, name: str) -> int:
+    integer = _require_strict_int(value, name)
+    if integer < 0:
+        raise ValueError(f"{name} cannot be negative")
+    return integer
+
+
+def _require_finite_non_negative(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite real number of zero or more")
+    if not is_finite_number(value) or value < 0:
+        raise ValueError(f"{name} must be a finite real number of zero or more")
+    return float(value)
 
 
 def spec_hash(spec: ScenarioSpec) -> str:
@@ -37,7 +59,7 @@ def spec_hash(spec: ScenarioSpec) -> str:
     # Added only when set, so every hash made before the field existed is kept.
     if spec.stay_minutes is not None:
         payload["stay_minutes"] = spec.stay_minutes
-    canonical = json.dumps(payload, sort_keys=True)
+    canonical = json.dumps(payload, sort_keys=True, allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -59,19 +81,30 @@ class RunRecord:
     horizon: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.schema_version != SCHEMA_VERSION:
+        version = _require_strict_int(self.schema_version, "schema_version")
+        if version != SCHEMA_VERSION:
             raise ValueError(f"unknown schema_version {self.schema_version}")
         for name in ("spec_name", "spec_hash", "policy_name"):
-            if not getattr(self, name):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value:
                 raise ValueError(f"a run record needs a {name}")
-        if self.seed < 0:
-            raise ValueError("seed cannot be negative")
-        if self.served < 0 or self.unserved_total < 0:
-            raise ValueError("served and unserved_total cannot be negative")
-        if self.horizon < 0:
-            raise ValueError("horizon cannot be negative")
-        object.__setattr__(self, "categories", tuple(self.categories))
-        object.__setattr__(self, "horizon_waits", tuple(self.horizon_waits))
+        _require_non_negative_int(self.seed, "seed")
+        _require_non_negative_int(self.served, "served")
+        _require_non_negative_int(self.unserved_total, "unserved_total")
+        _require_finite_non_negative(self.end_time, "end_time")
+        _require_finite_non_negative(self.horizon, "horizon")
+        if isinstance(self.categories, (str, bytes)):
+            raise ValueError("categories must be a sequence of CategoryFairness")
+        categories = tuple(self.categories)
+        if not all(isinstance(item, CategoryFairness) for item in categories):
+            raise ValueError("categories must contain CategoryFairness instances")
+        if isinstance(self.horizon_waits, (str, bytes)):
+            raise ValueError("horizon_waits must be a sequence of HorizonWaits")
+        horizon_waits = tuple(self.horizon_waits)
+        if not all(isinstance(item, HorizonWaits) for item in horizon_waits):
+            raise ValueError("horizon_waits must contain HorizonWaits instances")
+        object.__setattr__(self, "categories", categories)
+        object.__setattr__(self, "horizon_waits", horizon_waits)
 
 
 def to_json_dict(record: RunRecord) -> dict[str, object]:

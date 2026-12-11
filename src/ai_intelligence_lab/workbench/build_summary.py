@@ -224,6 +224,8 @@ def build_summary(
     plain: Path, specialty: Path, *, min_pairs: int = 100
 ) -> dict[str, Any]:
     """The summary of the plain grid and the specialty grid as a plain dict."""
+    if isinstance(min_pairs, bool) or not isinstance(min_pairs, int) or min_pairs < 1:
+        raise ValueError("min_pairs must be an integer of at least 1")
     return {
         "note": NOTE,
         "metric": METRIC,
@@ -251,7 +253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     summary = build_summary(args.plain, args.specialty, min_pairs=args.min_pairs)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(summary, indent=2, sort_keys=True) + "\n"
+    text = json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n"
     args.out.write_text(text, encoding="utf-8", newline="\n")
     print(f"sha256: {grid.file_digest(args.out)}")
     return 0
