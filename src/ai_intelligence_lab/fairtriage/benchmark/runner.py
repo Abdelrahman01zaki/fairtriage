@@ -25,11 +25,43 @@ from ai_intelligence_lab.fairtriage.scenarios.generator import (
     generate_scenario,
 )
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
+from ai_intelligence_lab.fairtriage.simulation.scenario import (
+    Scenario,
+    SimulationResult,
+)
 
 # Margin above the largest report_window planned for benchmark cells
 # (480 minutes), plus travel time, so a casualty is never reported
 # after the horizon used to measure total waiting time.
 DEFAULT_HORIZON = 1500.0
+
+
+def record_simulation(
+    spec_name: str,
+    spec: ScenarioSpec,
+    seed: int,
+    policy_name: str,
+    scenario: Scenario,
+    result: SimulationResult,
+    *,
+    horizon: float,
+) -> RunRecord:
+    """Build the established record from an already-run scenario and result."""
+    report = fairness_report(scenario.incident, result)
+    horizon_report = horizon_fairness(scenario.incident, result, horizon)
+    return RunRecord(
+        SCHEMA_VERSION,
+        spec_name,
+        spec_hash(spec),
+        seed,
+        policy_name,
+        len(result.transports),
+        len(result.unserved),
+        result.end_time,
+        report.categories,
+        horizon_report,
+        horizon,
+    )
 
 
 def run_once(
@@ -58,20 +90,14 @@ def run_once(
         priority=policy.priority,
         stay_minutes=spec.stay_minutes,
     )
-    report = fairness_report(scenario.incident, result)
-    horizon_report = horizon_fairness(scenario.incident, result, horizon)
-    return RunRecord(
-        SCHEMA_VERSION,
+    return record_simulation(
         spec_name,
-        spec_hash(spec),
+        spec,
         seed,
         policy.name,
-        len(result.transports),
-        len(result.unserved),
-        result.end_time,
-        report.categories,
-        horizon_report,
-        horizon,
+        scenario,
+        result,
+        horizon=horizon,
     )
 
 
