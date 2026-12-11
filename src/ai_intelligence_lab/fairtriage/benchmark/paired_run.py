@@ -419,6 +419,7 @@ def _run_policy(
     allocator: Allocator | FairWaitAllocator,
     allocator_id: str,
     allocator_parameters: tuple[tuple[str, object], ...] | None,
+    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
 ) -> PolicyRun:
     started = time.perf_counter()
     result = simulate(
@@ -444,6 +445,7 @@ def _run_policy(
         scenario,
         result,
         horizon=horizon,
+        fixed_quotas=fixed_quotas,
     )
     travel_total, travel_by_casualty = _hospital_leg_observations(result)
     return PolicyRun(
@@ -547,6 +549,7 @@ def run_paired(
         allocator=greedy_allocate,
         allocator_id=greedy_id,
         allocator_parameters=None,
+        fixed_quotas=normalized_fixed_quotas,
     )
     fair_wait = _run_policy(
         scenario=scenario,
@@ -560,6 +563,7 @@ def run_paired(
         allocator=fair_wait_allocator,
         allocator_id=fair_wait_allocator.allocator_id,
         allocator_parameters=fair_wait_allocator.spec.parameters,
+        fixed_quotas=normalized_fixed_quotas,
     )
     return PairedRunResult(
         spec_name,

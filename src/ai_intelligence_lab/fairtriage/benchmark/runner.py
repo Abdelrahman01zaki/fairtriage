@@ -147,14 +147,35 @@ class Experiment:
 def run_experiment(
     experiment: Experiment,
     *,
-    fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
+    horizon: float = DEFAULT_HORIZON,
+    fixed_quotas:
+        Mapping[TriageCategory, int]
+        | FixedQuotaConfig
+        | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
+        | None = None,
 ) -> tuple[RunRecord, ...]:
     """Every record of ``experiment``, in spec, then seed, then policy order."""
     records: list[RunRecord] = []
     for spec_name, spec in experiment.specs.items():
+        spec_fixed_quotas = fixed_quotas
+        if fixed_quotas is not None:
+            if isinstance(fixed_quotas, Mapping) and not isinstance(
+                fixed_quotas, FixedQuotaConfig
+            ):
+                keys = tuple(fixed_quotas)
+                if keys and all(isinstance(key, str) for key in keys):
+                    if spec_name not in fixed_quotas:
+                        raise ValueError(
+                            f"missing fixed quotas for participating spec {spec_name!r}"
+                        )
+                    spec_fixed_quotas = fixed_quotas[spec_name]
+                elif all(isinstance(key, TriageCategory) for key in keys):
+                    spec_fixed_quotas = fixed_quotas
+                else:
+                    raise ValueError("fixed quotas must use category or spec-name keys")
         normalized_quotas = (
-            normalize_fixed_quotas(spec, fixed_quotas)
-            if fixed_quotas is not None
+            normalize_fixed_quotas(spec, spec_fixed_quotas)
+            if spec_fixed_quotas is not None
             else None
         )
         for seed in experiment.seeds:
@@ -165,6 +186,7 @@ def run_experiment(
                         spec,
                         seed,
                         policy,
+                        horizon=horizon,
                         fixed_quotas=normalized_quotas,
                     )
                 )

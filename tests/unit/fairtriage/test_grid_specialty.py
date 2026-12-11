@@ -18,6 +18,36 @@ from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
 )
 
 
+def test_manifest_selected_spec_filter_executes_only_selected_specialty_cells():
+    from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+
+    selected = ("b1_a2_w0", "b2_a3_w60")
+    quotas = {
+        TriageCategory.RED: 3,
+        TriageCategory.YELLOW: 3,
+        TriageCategory.GREEN: 3,
+        TriageCategory.BLACK: 3,
+    }
+    records = run_grid(range(1), fixed_quotas=quotas, selected_specs=selected)
+    assert {record.spec_name for record in records} == set(selected)
+    assert len(records) == len(selected) * 4
+
+
+def test_fixed_quota_global_mapping_is_propagated_across_specialty_specs():
+    from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+
+    quotas = {
+        TriageCategory.RED: 3,
+        TriageCategory.YELLOW: 3,
+        TriageCategory.GREEN: 3,
+        TriageCategory.BLACK: 3,
+    }
+    records = run_grid(range(1), fixed_quotas=quotas)
+    assert records
+    for record in records:
+        assert sum(item.transported + item.unserved for item in record.categories) == 12
+
+
 @pytest.fixture(scope="module")
 def records():
     return run_grid(range(2))

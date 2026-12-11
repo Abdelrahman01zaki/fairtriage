@@ -18,7 +18,7 @@ map of where an effect shows up, not a separate test.
 import argparse
 import sys
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +42,7 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.runner import (
+    DEFAULT_HORIZON,
     Experiment,
     run_experiment,
 )
@@ -57,7 +58,12 @@ from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
     PairCoverage,
     pair_coverage,
 )
-from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
+from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
+    ScenarioSpec,
+    normalize_fixed_quotas,
+)
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 
 SPECIAL_HOSPITALS = 1
@@ -109,11 +115,69 @@ def grid_policies() -> dict[str, Policy]:
 
 
 def run_grid(
-    seeds: Iterable[int], *, stay_minutes: float | None = None
+    seeds: Iterable[int],
+    *,
+    stay_minutes: float | None = None,
+    horizon: float = DEFAULT_HORIZON,
+    fixed_quotas:
+        Mapping[TriageCategory, int]
+        | FixedQuotaConfig
+        | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
+        | None = None,
+    selected_specs: Iterable[str] | None = None,
+    selected_policies: Iterable[str] | None = None,
 ) -> tuple[RunRecord, ...]:
     """Run every cell under all four policies on every seed."""
     specs = grid_specs(stay_minutes)
-    return run_experiment(Experiment(specs, tuple(seeds), grid_policies()))
+    if selected_specs is not None:
+        selected = tuple(selected_specs)
+        unknown = tuple(name for name in selected if name not in specs)
+        if unknown:
+            raise ValueError(f"unknown selected spec identity: {unknown[0]!r}")
+        if len(set(selected)) != len(selected):
+            raise ValueError("selected specs cannot contain duplicates")
+        specs = {name: specs[name] for name in specs if name in set(selected)}
+    if fixed_quotas is not None:
+        if isinstance(fixed_quotas, Mapping):
+            keys = tuple(fixed_quotas)
+            if keys and all(isinstance(key, str) for key in keys):
+                normalized = {
+                    name: normalize_fixed_quotas(specs[name], fixed_quotas[name])
+                    for name in fixed_quotas
+                    if name in specs
+                }
+                unknown = tuple(name for name in fixed_quotas if name not in specs)
+                if unknown:
+                    raise ValueError(f"unknown fixed-quota spec identity: {unknown[0]!r}")
+                missing = tuple(name for name in specs if name not in normalized)
+                if missing:
+                    raise ValueError(f"missing fixed quotas for spec {missing[0]!r}")
+            else:
+                normalized = {
+                    name: normalize_fixed_quotas(spec, fixed_quotas)
+                    for name, spec in specs.items()
+                }
+        else:
+            normalized = {
+                name: normalize_fixed_quotas(spec, fixed_quotas)
+                for name, spec in specs.items()
+            }
+    else:
+        normalized = None
+    policies = grid_policies()
+    if selected_policies is not None:
+        selected = tuple(selected_policies)
+        unknown = tuple(name for name in selected if name not in policies)
+        if unknown:
+            raise ValueError(f"unknown specialty-grid policy: {unknown[0]!r}")
+        if len(set(selected)) != len(selected):
+            raise ValueError("selected policies cannot contain duplicates")
+        policies = {name: policies[name] for name in policies if name in set(selected)}
+    return run_experiment(
+        Experiment(specs, tuple(seeds), policies),
+        horizon=horizon,
+        fixed_quotas=normalized,
+    )
 
 
 @dataclass(frozen=True, slots=True)

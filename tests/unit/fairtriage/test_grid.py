@@ -22,8 +22,30 @@ from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.runner import Experiment, run_experiment
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
+from ai_intelligence_lab.fairtriage.scenarios.generator import FixedQuotaConfig, ScenarioSpec
 from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
+
+
+def test_manifest_selected_spec_filter_executes_only_selected_cells():
+    selected = ("b1_a2_w0", "b2_a3_w60")
+    quotas = {
+        name: FixedQuotaConfig(tuple((category, 3) for category in TriageCategory))
+        for name in selected
+    }
+    records = run_grid(range(1), fixed_quotas=quotas, selected_specs=selected)
+    assert {record.spec_name for record in records} == set(selected)
+    assert len(records) == len(selected) * 2
+
+
+def test_fixed_quota_per_spec_mapping_is_propagated_across_equal_casualty_cells():
+    quotas = {
+        name: FixedQuotaConfig(tuple((category, 3) for category in TriageCategory))
+        for name in grid_specs()
+    }
+    records = run_grid(range(1), fixed_quotas=quotas)
+    assert records
+    for record in records:
+        assert sum(item.transported + item.unserved for item in record.categories) == 12
 
 
 @pytest.fixture(scope="module")

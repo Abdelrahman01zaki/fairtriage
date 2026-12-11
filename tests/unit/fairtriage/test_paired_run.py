@@ -560,3 +560,62 @@ def test_invalid_horizons_are_rejected_like_run_once(horizon):
         run_paired("small", _SPEC, 7, horizon=horizon)
     with pytest.raises(ValueError, match="horizon"):
         run_once("small", _SPEC, 7, policy, horizon=horizon)
+
+
+def test_real_run_paired_writer_reader_fixed_quota_round_trip(tmp_path, monkeypatch):
+    import ai_intelligence_lab.fairtriage.benchmark.paired_run as paired_run
+
+    quotas = {
+        TriageCategory.RED: 2,
+        TriageCategory.YELLOW: 2,
+        TriageCategory.GREEN: 2,
+        TriageCategory.BLACK: 2,
+    }
+    spec = ScenarioSpec(casualties=8)
+
+    actual_generate = paired_run.generate_scenario
+    actual_simulate = paired_run.simulate
+
+    def deterministic_generate(spec_arg, seed=0):
+        return actual_generate(spec_arg, seed=seed)
+
+    same_scenarios = []
+
+    def capture_simulate(scenario, **kwargs):
+        same_scenarios.append(scenario)
+        return actual_simulate(scenario, **kwargs)
+
+    monkeypatch.setattr(paired_run, "generate_scenario", deterministic_generate)
+    monkeypatch.setattr(paired_run, "simulate", capture_simulate)
+
+    pair = run_paired("balanced", spec, 31, fixed_quotas=quotas)
+
+    assert len(same_scenarios) == 2
+    assert same_scenarios[0] is same_scenarios[1]
+    assert pair.greedy.record.policy_name == "greedy"
+    assert pair.fair_wait.record.policy_name == "fair_wait"
+    assert pair.greedy.record.spec_hash == pair.spec_hash
+    assert pair.fair_wait.record.spec_hash == pair.spec_hash
+
+    sidecar_path = tmp_path / "paired.jsonl"
+    write_paired_sidecar(sidecar_path, pair)
+
+    decoded = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    assert decoded["schema"] == PAIRED_RUN_SIDECAR_SCHEMA
+    assert decoded["schema_version"] == PAIRED_RUN_SIDECAR_VERSION
+    assert decoded["scenario"] == {
+        "spec_name": "balanced",
+        "spec_hash": pair.spec_hash,
+        "seed": 31,
+    }
+    assert decoded["shared_settings"]["scenario_generation"]["mode"] == "fixed_quota"
+    assert decoded["shared_settings"]["scenario_generation"]["quotas"] == {
+        "RED": 2,
+        "YELLOW": 2,
+        "GREEN": 2,
+        "BLACK": 2,
+    }
+    assert decoded["policies"][0]["policy_name"] == "greedy"
+    assert decoded["policies"][1]["policy_name"] == "fair_wait"
+    assert decoded["policies"][0]["run_record"] == to_json_dict(pair.greedy.record)
+    assert decoded["policies"][1]["run_record"] == to_json_dict(pair.fair_wait.record)
