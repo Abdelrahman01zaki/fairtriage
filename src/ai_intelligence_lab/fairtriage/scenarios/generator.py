@@ -11,6 +11,7 @@ incidents. A result is only worth stating over a range of specs.
 
 import math
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ai_intelligence_lab.core.numeric import is_finite_number
@@ -124,6 +125,111 @@ class ScenarioSpec:
         if total_weight <= 0:
             raise ValueError("at least one category needs a weight above zero")
         object.__setattr__(self, "category_weights", weights)
+
+
+def _validated_fixed_quotas(
+    quotas: Mapping[TriageCategory, int],
+) -> tuple[tuple[TriageCategory, int], ...]:
+    if not isinstance(quotas, Mapping):
+        raise ValueError("quotas must be a mapping")
+
+    # Normalize through the Mapping interface once, then reject any category
+    # repeated in item iteration rather than silently overwriting it.
+    normalized = tuple(quotas.items())
+    seen: set[TriageCategory] = set()
+    for category, count in normalized:
+        if not isinstance(category, TriageCategory):
+            raise ValueError("quota keys must be TriageCategory values")
+        if category in seen:
+            raise ValueError(f"category {category.name} is quotaed twice")
+        seen.add(category)
+        if isinstance(count, bool) or not isinstance(count, int):
+            raise ValueError(f"quota for {category.name} must be an integer")
+        if count < 0:
+            raise ValueError(f"quota for {category.name} must be non-negative")
+
+    missing = tuple(category for category in TriageCategory if category not in seen)
+    if missing:
+        names = ", ".join(category.name for category in missing)
+        raise ValueError(f"quotas are missing supported categories: {names}")
+    if sum(count for _, count in normalized) == 0:
+        raise ValueError("fixed quotas need at least one casualty")
+
+    return tuple((category, count) for category, count in normalized)
+
+
+def generate_fixed_quota_scenario(
+    spec: ScenarioSpec,
+    *,
+    quotas: Mapping[TriageCategory, int],
+    seed: int = 0,
+) -> Scenario:
+    """Generate a scenario with exact casualty counts for every category.
+
+    The supplied quotas determine exact category counts; ``spec.category_weights``
+    is not used for category selection in fixed-quota generation. The existing
+    probabilistic ``generate_scenario`` API continues to use category weights.
+    Fixed-quota generation uses the same network, hospital, ambulance, and needs
+    rules, with category assignment from ``f"{seed}:fixed-quota-categories"`` and
+    other stochastic details from ``f"{seed}:fixed-quota-details"``.
+    """
+    seed_value = _require_strict_int(seed, "seed")
+    if seed_value < 0:
+        raise ValueError("seed cannot be negative")
+    if not isinstance(spec, ScenarioSpec):
+        raise ValueError("spec must be a ScenarioSpec")
+
+    quota_items = _validated_fixed_quotas(quotas)
+    quota_total = sum(count for _, count in quota_items)
+    if quota_total != spec.casualties:
+        raise ValueError(
+            "fixed quota total must equal spec.casualties "
+            f"({quota_total} != {spec.casualties})"
+        )
+
+    rng = random.Random(f"{seed_value}:fixed-quota-details")
+    category_rng = random.Random(f"{seed_value}:fixed-quota-categories")
+    needs_rng = random.Random(f"{seed_value}:needs")
+    special = needs_rng.sample(range(spec.hospitals), spec.special_hospitals)
+    network = _network(spec, rng)
+    names = [junction.id for junction in network.junctions]
+
+    scene = rng.choice(names)
+    others = [name for name in names if name != scene]
+    sites = rng.sample(others, spec.hospitals)
+    hospitals = tuple(
+        Hospital(
+            f"H{number}",
+            site,
+            spec.beds_per_hospital,
+            _SPECIALTY if number - 1 in special else frozenset(),
+        )
+        for number, site in enumerate(sites, start=1)
+    )
+
+    bases = rng.choices(names, k=spec.ambulances)
+    ambulances = tuple(
+        Ambulance(f"A{number}", base) for number, base in enumerate(bases, start=1)
+    )
+
+    categories = [
+        category
+        for category, count in quota_items
+        for _ in range(count)
+    ]
+    category_rng.shuffle(categories)
+    casualties = tuple(
+        Casualty(
+            f"C{number}",
+            category,
+            round(rng.uniform(0.0, spec.report_window), 1),
+            _needs(needs_rng, spec.special_need_share),
+        )
+        for number, category in enumerate(categories, start=1)
+    )
+
+    incident = Incident(f"S{seed_value}", scene, casualties)
+    return Scenario(network, incident, hospitals, ambulances)
 
 
 def generate_scenario(spec: ScenarioSpec, *, seed: int = 0) -> Scenario:

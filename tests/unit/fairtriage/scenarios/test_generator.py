@@ -7,6 +7,7 @@ import pytest
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.scenarios.generator import (
     ScenarioSpec,
+    generate_fixed_quota_scenario,
     generate_scenario,
 )
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
@@ -245,3 +246,155 @@ def test_spec_rejects_booleans_and_floats_in_integer_fields(changes):
 def test_generate_scenario_rejects_invalid_seeds(bad_seed):
     with pytest.raises(ValueError):
         generate_scenario(SPEC, seed=bad_seed)
+
+
+QUOTAS = {
+    RED: 3,
+    YELLOW: 2,
+    GREEN: 2,
+    BLACK: 1,
+}
+
+
+def test_fixed_quotas_generate_exact_category_counts_and_resources():
+    spec = ScenarioSpec(
+        casualties=8,
+        hospitals=3,
+        beds_per_hospital=2,
+        ambulances=4,
+        junctions=8,
+        extra_roads=3,
+        special_hospitals=1,
+        special_need_share=0.5,
+    )
+
+    scenario = generate_fixed_quota_scenario(spec, quotas=QUOTAS, seed=17)
+
+    incident = scenario.incident
+    assert len(incident.casualties) == spec.casualties
+    assert sum(count for count in QUOTAS.values()) == spec.casualties
+    assert tuple(len(incident.in_category(category)) for category in TriageCategory) == (
+        3,
+        2,
+        2,
+        1,
+    )
+    assert len(scenario.hospitals) == spec.hospitals
+    assert all(hospital.beds == spec.beds_per_hospital for hospital in scenario.hospitals)
+    assert len(scenario.ambulances) == spec.ambulances
+    assert len(scenario.network.junctions) == spec.junctions
+    assert len(scenario.network.roads) == spec.junctions - 1 + spec.extra_roads
+
+    reachable = {scenario.incident.location}
+    stack = [scenario.incident.location]
+    while stack:
+        here = stack.pop()
+        for there in scenario.network.neighbors(here):
+            if there not in reachable:
+                reachable.add(there)
+                stack.append(there)
+    assert reachable == {junction.id for junction in scenario.network.junctions}
+
+    assert sum(len(hospital.specialties) > 0 for hospital in scenario.hospitals) == 1
+    assert all(
+        hospital.specialties == frozenset({"burns"})
+        or hospital.specialties == frozenset()
+        for hospital in scenario.hospitals
+    )
+    assert all(
+        casualty.needs == frozenset({"burns"})
+        or casualty.needs == frozenset()
+        for casualty in incident.casualties
+    )
+
+
+def test_fixed_quotas_are_reproducible_and_seed_changes_stochastic_details():
+    spec = ScenarioSpec(casualties=8, report_window=30.0)
+
+    first = generate_fixed_quota_scenario(spec, quotas=QUOTAS, seed=23)
+    repeated = generate_fixed_quota_scenario(spec, quotas=QUOTAS, seed=23)
+    second = generate_fixed_quota_scenario(spec, quotas=QUOTAS, seed=24)
+
+    assert first == repeated
+    assert first.incident.casualties == repeated.incident.casualties
+    assert second != first
+    assert tuple(casualty.reported_at for casualty in first.incident.casualties) != tuple(
+        casualty.reported_at for casualty in second.incident.casualties
+    )
+    assert tuple(len(first.incident.in_category(category)) for category in TriageCategory) == (
+        3,
+        2,
+        2,
+        1,
+    )
+    assert tuple(len(second.incident.in_category(category)) for category in TriageCategory) == (
+        3,
+        2,
+        2,
+        1,
+    )
+
+
+@pytest.mark.parametrize(
+    "quotas",
+    [
+        None,
+        "red",
+        {RED: 1, YELLOW: 1, GREEN: 1},
+        {RED: 1, YELLOW: 1, GREEN: 1, BLACK: 1, "unsupported": 1},
+        {RED: -1, YELLOW: 3, GREEN: 3, BLACK: 1},
+        {RED: True, YELLOW: 2, GREEN: 3, BLACK: 1},
+        {RED: 1.5, YELLOW: 2, GREEN: 3, BLACK: 1},
+        {RED: 3, YELLOW: 2, GREEN: 2, BLACK: 0},
+        {RED: 0, YELLOW: 0, GREEN: 0, BLACK: 0},
+    ],
+)
+def test_fixed_quotas_reject_missing_malformed_and_inconsistent_inputs(quotas):
+    spec = ScenarioSpec(casualties=8)
+    with pytest.raises(ValueError):
+        generate_fixed_quota_scenario(spec, quotas=quotas)
+
+
+def test_fixed_quotas_reject_duplicate_custom_mapping_items():
+    class DuplicateMapping(dict):
+        def items(self):
+            return iter(
+                (
+                    (RED, 3),
+                    (RED, 3),
+                    (YELLOW, 2),
+                    (GREEN, 2),
+                    (BLACK, 1),
+                )
+            )
+
+    with pytest.raises(ValueError, match="quotaed twice"):
+        generate_fixed_quota_scenario(SPEC, quotas=DuplicateMapping())
+
+
+@pytest.mark.parametrize("bad_seed", [True, False, 1.5, -1])
+def test_fixed_quotas_reject_invalid_seeds(bad_seed):
+    with pytest.raises(ValueError):
+        generate_fixed_quota_scenario(SPEC, quotas=QUOTAS, seed=bad_seed)
+
+
+def test_fixed_quotas_reject_total_mismatch():
+    with pytest.raises(ValueError, match="total must equal spec.casualties"):
+        generate_fixed_quota_scenario(
+            ScenarioSpec(casualties=8),
+            quotas={RED: 2, YELLOW: 2, GREEN: 2, BLACK: 1},
+            seed=31,
+        )
+
+
+def test_fixed_quotas_do_not_mutate_caller_mapping():
+    quotas = dict(QUOTAS)
+    original = dict(quotas)
+
+    generate_fixed_quota_scenario(
+        ScenarioSpec(casualties=8),
+        quotas=quotas,
+        seed=31,
+    )
+
+    assert quotas == original
