@@ -8,6 +8,7 @@ from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
     SCHEMA_VERSION,
     canonical_manifest_json,
     load_experiment_manifest,
+    validate_experiment_manifest,
 )
 from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
@@ -313,3 +314,78 @@ def test_invalid_fixed_quota_does_not_silent_fallback(tmp_path):
     )
     with pytest.raises(ValueError, match="missing supported categories"):
         load_experiment_manifest(path)
+
+
+def test_in_memory_manifest_validation_matches_file_loader_without_mutation(tmp_path):
+    path, payload = _manifest(tmp_path)
+    original = json.loads(json.dumps(payload))
+
+    in_memory = validate_experiment_manifest(payload)
+    from_file = load_experiment_manifest(path)
+
+    assert in_memory == from_file
+    assert payload == original
+
+
+def test_in_memory_manifest_validation_does_not_access_filesystem(tmp_path, monkeypatch):
+    _path, payload = _manifest(tmp_path)
+
+    def reject_filesystem_access(*_args, **_kwargs):
+        pytest.fail("in-memory validation must not access the filesystem")
+
+    monkeypatch.setattr(Path, "read_text", reject_filesystem_access)
+    monkeypatch.setattr(Path, "exists", reject_filesystem_access)
+    monkeypatch.setattr(Path, "resolve", reject_filesystem_access)
+
+    assert validate_experiment_manifest(payload).workflow == "base_grid"
+
+
+def test_file_loader_delegates_to_shared_in_memory_validation(tmp_path, monkeypatch):
+    import ai_intelligence_lab.fairtriage.benchmark.experiment_manifest as module
+
+    path, payload = _manifest(tmp_path)
+    original_validate = module.validate_experiment_manifest
+    validated_documents = []
+
+    def capture(document):
+        validated_documents.append(document)
+        return original_validate(document)
+
+    monkeypatch.setattr(module, "validate_experiment_manifest", capture)
+
+    loaded = module.load_experiment_manifest(path)
+
+    assert loaded == original_validate(payload)
+    assert validated_documents == [payload]
+
+
+@pytest.mark.parametrize(
+    ("location", "value"),
+    [
+        (("schema",), "unsupported-schema"),
+        (("schema_version",), True),
+        (("workflow",), "unsupported-workflow"),
+        (("selected_specs", 0, "name"), "unsupported-spec"),
+        (("policies",), ["unsupported-policy"]),
+        (("seeds",), [True]),
+        (("generation", "mode"), "unsupported-generation"),
+        (("simulation", "horizon"), 0),
+    ],
+)
+def test_in_memory_and_file_validation_reject_the_same_invalid_documents(
+    tmp_path, location, value
+):
+    path, payload = _manifest(tmp_path)
+    invalid = json.loads(json.dumps(payload))
+    target = invalid
+    for part in location[:-1]:
+        target = target[part]
+    target[location[-1]] = value
+    path.write_text(json.dumps(invalid), encoding="utf-8")
+
+    with pytest.raises(ValueError) as in_memory_error:
+        validate_experiment_manifest(invalid)
+    with pytest.raises(ValueError) as file_error:
+        load_experiment_manifest(path)
+
+    assert str(in_memory_error.value) == str(file_error.value)

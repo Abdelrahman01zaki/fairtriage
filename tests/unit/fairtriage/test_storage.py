@@ -14,12 +14,13 @@ from ai_intelligence_lab.fairtriage.benchmark.runner import run_once
 from ai_intelligence_lab.fairtriage.benchmark.storage import (
     from_json_dict,
     read_records,
+    read_records_bytes,
     to_json_dict,
     write_generation_manifest,
     write_records,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness
+from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness, HorizonWaits
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 
@@ -46,6 +47,48 @@ def _records():
     ]
 
 
+def test_missing_and_malformed_optional_fields_remain_distinct(tmp_path):
+    path = tmp_path / "missing-fields.jsonl"
+    record = RunRecord(
+        SCHEMA_VERSION,
+        "sparse",
+        "h",
+        0,
+        "greedy",
+        1,
+        1,
+        5.0,
+        (
+            CategoryFairness(
+                TriageCategory.RED,
+                1,
+                0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ),
+        ),
+        (HorizonWaits(TriageCategory.RED, 1, 2.0, None),),
+        1500.0,
+    )
+
+    assert write_records(path, [record]) == 1
+    (loaded,) = read_records(path)
+
+    assert loaded.categories[0].mean_wait is None
+    assert loaded.categories[0].gini is None
+    assert loaded.horizon_waits[0].gini is None
+
+    payload = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    payload["categories"][0]["mean_wait"] = "missing"
+    path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 1"):
+        read_records(path)
+
+
 def test_records_read_back_equal_to_what_was_written(tmp_path):
     path = tmp_path / "runs.jsonl"
     records = _records()
@@ -54,6 +97,34 @@ def test_records_read_back_equal_to_what_was_written(tmp_path):
     assert write_records(path, records) == len(records)
 
     assert list(read_records(path)) == records
+    assert read_records_bytes(path.read_bytes(), source=str(path)) == tuple(records)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"{not json}\n",
+        b'{"categories": [], "future_extension": 1e999}\n',
+        b'{"categories": [], "future_extension": NaN}\n',
+        b"\xff\n",
+    ],
+)
+def test_path_and_bytes_readers_preserve_malformed_input_behavior(tmp_path, data):
+    path = tmp_path / "malformed.jsonl"
+    path.write_bytes(data)
+
+    with pytest.raises((ValueError, UnicodeDecodeError)) as path_error:
+        read_records(path)
+    with pytest.raises((ValueError, UnicodeDecodeError)) as bytes_error:
+        read_records_bytes(data, source=str(path))
+
+    assert type(bytes_error.value) is type(path_error.value)
+    assert str(bytes_error.value) == str(path_error.value)
+
+
+def test_bytes_reader_requires_bytes():
+    with pytest.raises(TypeError, match="record data must be bytes"):
+        read_records_bytes(bytearray())
 
 
 def test_historical_sparse_gini_zero_remains_readable_without_rewriting(tmp_path):

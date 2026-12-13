@@ -143,8 +143,19 @@ def load_experiment_manifest(path: Path | str) -> ValidatedExperimentManifest:
         raise ValueError(f"manifest does not exist: {source}") from None
     except json.JSONDecodeError as error:
         raise ValueError(f"invalid manifest JSON: {error}") from None
-    if not isinstance(raw, dict):
+    manifest = validate_experiment_manifest(raw)
+    if manifest.output.exists():
+        raise ValueError(f"output destination already exists: {manifest.output}")
+    return manifest
+
+
+def validate_experiment_manifest(
+    document: Mapping[str, object],
+) -> ValidatedExperimentManifest:
+    """Validate an in-memory B1 manifest using the same rules as the file loader."""
+    if not isinstance(document, Mapping):
         raise ValueError("experiment manifest must be a JSON object")
+    raw = dict(document)
     if raw.get("schema") != SCHEMA:
         raise ValueError(f"manifest schema must be {SCHEMA!r}")
     schema_version = raw.get("schema_version")
@@ -295,8 +306,6 @@ def load_experiment_manifest(path: Path | str) -> ValidatedExperimentManifest:
     if not isinstance(output, str) or not output:
         raise ValueError("output must be a non-empty destination string")
     output_path = Path(output)
-    if output_path.exists():
-        raise ValueError(f"output destination already exists: {output_path}")
 
     return ValidatedExperimentManifest(
         workflow=workflow,

@@ -8,6 +8,7 @@ default, which is why every later field of RunRecord must have one.
 import json
 import math
 from collections.abc import Iterable
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -114,20 +115,37 @@ def write_generation_manifest(path: Path, manifest: dict[str, object]) -> None:
         handle.write(generation_manifest_json(manifest) + "\n")
 
 
+def _read_record_lines(lines: Iterable[str], source: str) -> tuple[RunRecord, ...]:
+    """Shared JSONL parser for path-backed and in-memory record inputs."""
+    records: list[RunRecord] = []
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            loaded = json.loads(
+                line,
+                parse_constant=_reject_json_constant,
+                parse_float=_parse_finite_json_float,
+            )
+            records.append(from_json_dict(loaded))
+        except (KeyError, ValueError, TypeError) as error:
+            raise ValueError(f"{source}: line {number}: {error!r}") from error
+    return tuple(records)
+
+
 def read_records(path: Path) -> tuple[RunRecord, ...]:
     """Every record in ``path``. A bad line raises ValueError naming its number."""
-    records: list[RunRecord] = []
     with path.open(encoding="utf-8") as handle:
-        for number, line in enumerate(handle, start=1):
-            if not line.strip():
-                continue
-            try:
-                loaded = json.loads(
-                    line,
-                    parse_constant=_reject_json_constant,
-                    parse_float=_parse_finite_json_float,
-                )
-                records.append(from_json_dict(loaded))
-            except (KeyError, ValueError, TypeError) as error:
-                raise ValueError(f"{path}: line {number}: {error!r}") from error
-    return tuple(records)
+        return _read_record_lines(handle, str(path))
+
+
+def read_records_bytes(
+    data: bytes,
+    *,
+    source: str = "<memory>",
+) -> tuple[RunRecord, ...]:
+    """Parse one immutable UTF-8 JSONL byte snapshot using the shared reader."""
+    if not isinstance(data, bytes):
+        raise TypeError("record data must be bytes")
+    with TextIOWrapper(BytesIO(data), encoding="utf-8") as handle:
+        return _read_record_lines(handle, source)

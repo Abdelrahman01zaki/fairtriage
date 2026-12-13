@@ -364,9 +364,13 @@ def test_failed_artifact_write_after_real_execution_publishes_no_completion(
     else:
         raise AssertionError("the injected artifact failure should propagate")
 
+    staging = tmp_path / f".{loaded.output.name}.tmp"
     assert not loaded.output.exists()
-    assert not (tmp_path / f".{loaded.output.name}.tmp").exists()
-    assert not (loaded.output / "status.json").exists()
+    assert staging.is_dir()
+    assert (staging / "experiment.json").is_file()
+    assert (staging / "generation.jsonl").is_file()
+    assert (staging / "records.jsonl").is_file()
+    assert not (staging / "status.json").exists()
 
 
 def test_simulation_failure_after_real_run_publishes_no_completed_artifact(

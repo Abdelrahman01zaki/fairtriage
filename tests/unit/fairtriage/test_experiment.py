@@ -121,8 +121,53 @@ def test_failed_bundle_does_not_publish_completion_marker(tmp_path, monkeypatch)
     with pytest.raises(RuntimeError, match="execution failed"):
         experiment_module._write_bundle(loaded, ((), ()) , ("python", "-m", "experiment"))
 
-    assert not (tmp_path / "bundle").exists()
-    assert not (tmp_path / "bundle" / "status.json").exists()
+    output = tmp_path / "bundle"
+    staging = tmp_path / ".bundle.tmp"
+    assert not output.exists()
+    assert staging.is_dir()
+    assert (staging / "experiment.json").is_file()
+    assert (staging / "generation.jsonl").is_file()
+    assert (staging / "records.jsonl").read_text(encoding="utf-8") == "partial"
+    assert not (staging / "status.json").exists()
+    assert not (output / "status.json").exists()
+
+
+def test_status_marker_rename_failure_preserves_uncompleted_bundle(
+    tmp_path, monkeypatch
+):
+    from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
+    from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+
+    name = next(iter(grid_specs()))
+    manifest = valid_manifest(tmp_path)
+    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    path = tmp_path / "experiment.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    loaded = load_experiment_manifest(path)
+
+    original_rename = type(path).rename
+
+    def fail_completion_marker(source, target):
+        if source.name == ".status.json.tmp":
+            raise OSError("injected completion-marker publication failure")
+        return original_rename(source, target)
+
+    monkeypatch.setattr(type(path), "rename", fail_completion_marker)
+    with pytest.raises(OSError, match="completion-marker publication failure"):
+        experiment_module._write_bundle(
+            loaded,
+            ((), ()),
+            ("python", "-m", "experiment"),
+        )
+
+    output = loaded.output
+    assert output.is_dir()
+    assert (output / "experiment.json").is_file()
+    assert (output / "generation.jsonl").is_file()
+    assert (output / "records.jsonl").is_file()
+    assert not (output / "status.json").exists()
+    assert (output / ".status.json.tmp").is_file()
 
 
 def test_base_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypatch):

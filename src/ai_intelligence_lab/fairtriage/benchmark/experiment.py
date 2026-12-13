@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -97,54 +98,55 @@ def _write_bundle(manifest, dispatch_result, invocation: tuple[str, ...]) -> Non
     if staging.exists():
         raise ValueError(f"staging destination already exists: {staging}")
 
+    # Keep this directory on any failure so partial artifacts remain diagnosable.
+    # No complete status marker is written until the data directory is published.
     staging.mkdir()
-    try:
-        experiment_path = staging / "experiment.json"
-        experiment_path.write_text(
-            canonical_manifest_json(manifest) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+    experiment_path = staging / "experiment.json"
+    experiment_path.write_text(
+        canonical_manifest_json(manifest) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
-        generation_path = staging / "generation.jsonl"
+    generation_path = staging / "generation.jsonl"
+    with generation_path.open("x", encoding="utf-8", newline="\n") as handle:
+        for name, spec, spec_hash in manifest.selected_specs:
+            quotas = manifest.generation.quota_for(name)
+            for seed in manifest.seeds:
+                from ai_intelligence_lab.fairtriage.benchmark.records import generation_manifest
+                row = generation_manifest(name, spec, seed, fixed_quotas=quotas)
+                handle.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
 
-        with generation_path.open("x", encoding="utf-8", newline="\n") as handle:
-            for name, spec, spec_hash in manifest.selected_specs:
-                quotas = manifest.generation.quota_for(name)
-                for seed in manifest.seeds:
-                    from ai_intelligence_lab.fairtriage.benchmark.records import generation_manifest
-                    row = generation_manifest(name, spec, seed, fixed_quotas=quotas)
-                    handle.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
+    write_records(staging / "records.jsonl", records)
 
-        write_records(staging / "records.jsonl", records)
+    if pairs:
+        paired = staging / "paired"
+        paired.mkdir()
+        from ai_intelligence_lab.fairtriage.benchmark.paired_run import write_paired_sidecar
+        for pair in pairs:
+            pair_path = paired / f"{pair.spec_name}-seed-{pair.seed}.jsonl"
+            write_paired_sidecar(pair_path, pair)
 
-        if pairs:
-            paired = staging / "paired"
-            paired.mkdir()
-            from ai_intelligence_lab.fairtriage.benchmark.paired_run import write_paired_sidecar
-            for pair in pairs:
-                pair_path = paired / f"{pair.spec_name}-seed-{pair.seed}.jsonl"
-                write_paired_sidecar(pair_path, pair)
+    status_json = json.dumps({
+        "status": "complete",
+        "git_revision": _git_revision(),
+        "python_version": platform.python_version(),
+        "platform": platform.platform(),
+        "invocation": list(invocation),
+        "record_count": len(records),
+    }, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
 
-        status_path = staging / "status.json"
-        status_path.write_text(
-            json.dumps({
-                "status": "complete",
-                "git_revision": _git_revision(),
-                "python_version": platform.python_version(),
-                "platform": platform.platform(),
-                "invocation": list(invocation),
-                "record_count": len(records),
-            }, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+    staging.rename(manifest.output)
 
-        staging.rename(manifest.output)
-    except Exception:
-        import shutil
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
+    # Completion is the final publication marker. If this write fails, leave the
+    # published directory without status.json so readers cannot treat it as complete.
+    status_staging = manifest.output / ".status.json.tmp"
+    status_path = manifest.output / "status.json"
+    with status_staging.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(status_json)
+        handle.flush()
+        os.fsync(handle.fileno())
+    status_staging.rename(status_path)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
