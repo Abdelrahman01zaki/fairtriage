@@ -1,0 +1,88 @@
+{
+  "experiment": {
+    "id": "synthetic-b1-a2-w0-seeds-100-219",
+    "policies": [
+      "greedy",
+      "greedy_fifo"
+    ],
+    "record_count": 240,
+    "seed_count": 120,
+    "seed_end": 219,
+    "seed_start": 100,
+    "specification_name": "b1_a2_w0",
+    "specification_sha256": "f28fcadb5ea1661aea03f224bc40dd630679ee79c54eda3e8e95bb105433e111",
+    "status": "complete",
+    "workflow": "base_grid"
+  },
+  "metrics": {
+    "policy_order": [
+      "greedy",
+      "greedy_fifo"
+    ],
+    "red_served": {
+      "analysis_seed": 0,
+      "confidence_level": 0.95,
+      "expected_pair_count": 120,
+      "interval_lower": 0.6031884057971015,
+      "interval_upper": 0.7112008281573499,
+      "invalid_pair_count": 0,
+      "mean_paired_difference": 0.6567908902691512,
+      "minimum_valid_pair_count": 100,
+      "missing_pair_both": 5,
+      "missing_pair_first_only": 0,
+      "missing_pair_second_only": 0,
+      "negative_difference_share": 0.0,
+      "positive_difference_share": 0.9565217391304348,
+      "resample_count": 2000,
+      "state": "available",
+      "valid_pair_count": 115
+    },
+    "sign_convention": "greedy - greedy_fifo",
+    "total_wait": {
+      "analysis_seed": 0,
+      "confidence_level": 0.95,
+      "exact_zero_difference_count": 101,
+      "expected_pair_count": 120,
+      "interval_lower": -2.4253192047278086e-13,
+      "interval_upper": 1.5158245029548804e-14,
+      "mean_paired_difference": -1.0610771520684163e-13,
+      "mean_total_wait_by_policy": {
+        "greedy": 13596.599166666665,
+        "greedy_fifo": 13596.599166666665
+      },
+      "negative_difference_count": 13,
+      "negative_difference_share": 0.10833333333333334,
+      "positive_difference_count": 6,
+      "positive_difference_share": 0.05,
+      "resample_count": 2000,
+      "state": "available",
+      "valid_pair_count": 120
+    }
+  },
+  "provenance": {
+    "artifact_inventory": [
+      "experiment.json",
+      "generation.jsonl",
+      "records.jsonl",
+      "status.json"
+    ],
+    "bundle_manifest_sha256": "3a03a3481141e175cb756e21628efbdb143ed73d54858918ccfbe9159ac2fa6c",
+    "generation_sha256": "c8e9838379423ece9088f3f61c09255c66bb86032aafa3f47d6ca850ae576ee2",
+    "manifest_file_sha256": "5d426fd399148a946661300711676a5fe8c2c3d01f16fa12c1d199bfdca9719a",
+    "recorded_invocation_matches_observed_command": false,
+    "records_sha256": "1c80e76c13eecd026676924843320b38b800ba65a318b58da8d6d0940192882a",
+    "repository_revision": "35beb187f7cc279a41a19d04ac5245d8c1998229",
+    "status_sha256": "121d8fc8f6493c20151d3bac3e1aa33c17a6adbaeafa8cd54a91e32a06ce4d56"
+  },
+  "schema": "fairtriage.frontend-research-summary",
+  "schema_version": 1,
+  "scope": {
+    "clinical_validation": false,
+    "interpretation": "Exploratory results from one synthetic simultaneous-arrival stress specification; they do not establish clinical benefit, real-world effectiveness, or policy superiority.",
+    "invocation_metadata_note": "The bundle status invocation field duplicates the manifest argument; the executed command is recorded separately from the authorized run.",
+    "missing_red_note": "RED was absent in five paired scenarios. Those observations remain unavailable and were not treated as zero.",
+    "policy_superiority_conclusion": false,
+    "real_world_effectiveness": false,
+    "synthetic": true
+  }
+}

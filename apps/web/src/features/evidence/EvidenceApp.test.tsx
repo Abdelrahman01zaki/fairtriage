@@ -7,6 +7,7 @@ import { App } from '../../app/App'
 import i18n from '../../i18n'
 import { localizeEvidenceText } from './localizeEvidenceText'
 import { evidenceFixture } from '../../test/fixtures/evidence'
+import { seedRangeSummaryFixture } from '../../test/fixtures/seedRangeSummary'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -38,6 +39,9 @@ function stubApi({
     if (url.endsWith('/health')) return Promise.resolve(jsonResponse({ status: 'ok' }))
     if (url.endsWith('/api/evidence/defense-defense-2026')) {
       return Promise.resolve(jsonResponse(evidenceBody, evidenceStatus))
+    }
+    if (url.endsWith('/research-results/experiment-seeds-100-219.json')) {
+      return Promise.resolve(jsonResponse(seedRangeSummaryFixture))
     }
     return Promise.resolve(jsonResponse({
       error: { code: 'unknown_artifact', message: 'The requested artifact was not found.' },
@@ -117,6 +121,9 @@ describe('research evidence pages', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
       const url = String(input)
       if (url.endsWith('/health')) return Promise.resolve(jsonResponse({ status: 'ok' }))
+      if (url.endsWith('/research-results/experiment-seeds-100-219.json')) {
+        return Promise.resolve(jsonResponse(seedRangeSummaryFixture))
+      }
       evidenceRequests += 1
       return Promise.resolve(evidenceRequests === 1
         ? jsonResponse({
@@ -148,6 +155,9 @@ describe('research evidence pages', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/health')) return Promise.resolve(jsonResponse({ status: 'ok' }))
+      if (url.endsWith('/research-results/experiment-seeds-100-219.json')) {
+        return Promise.resolve(jsonResponse(seedRangeSummaryFixture))
+      }
       evidenceRequests += 1
       if (evidenceRequests === 1) {
         return Promise.resolve(jsonResponse({
@@ -270,6 +280,9 @@ describe('research evidence pages', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
       const url = String(input)
       if (url.endsWith('/health')) return Promise.resolve(jsonResponse({ status: 'ok' }))
+      if (url.endsWith('/research-results/experiment-seeds-100-219.json')) {
+        return Promise.resolve(jsonResponse(seedRangeSummaryFixture))
+      }
       evidenceRequests += 1
       if (evidenceRequests === 1) {
         return Promise.resolve(jsonResponse({

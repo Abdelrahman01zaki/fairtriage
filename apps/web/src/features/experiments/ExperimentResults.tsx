@@ -9,6 +9,7 @@ import {
   TechnicalValue,
 } from '../evidence/EvidenceComponents'
 import { localizeEvidenceText } from '../evidence/localizeEvidenceText'
+import { SeedRangeResults } from './SeedRangeResults'
 
 export function ExperimentResults() {
   const { t, i18n } = useTranslation()
@@ -37,6 +38,7 @@ export function ExperimentResults() {
           headingRef={pageHeadingRef}
         />
         <EvidenceStatePanel status={state.status} />
+        <SeedRangeResults />
       </section>
     )
   }
@@ -192,6 +194,8 @@ export function ExperimentResults() {
           ))}
         </ul>
       </section>
+
+      <SeedRangeResults />
     </section>
   )
 }
