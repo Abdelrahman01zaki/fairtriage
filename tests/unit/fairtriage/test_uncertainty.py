@@ -7,7 +7,6 @@ from ai_intelligence_lab.fairtriage.benchmark.comparison import (
 )
 from ai_intelligence_lab.fairtriage.benchmark.records import SCHEMA_VERSION, RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
-    MacroHorizonGiniCoverage,
     PairCoverage,
     Spread,
     macro_horizon_gini_pair_coverage,
@@ -15,7 +14,10 @@ from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
     spread,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness, HorizonWaits
+from ai_intelligence_lab.fairtriage.fairness.metrics import (
+    CategoryFairness,
+    HorizonWaits,
+)
 
 RED = category_served_fraction(TriageCategory.RED)
 

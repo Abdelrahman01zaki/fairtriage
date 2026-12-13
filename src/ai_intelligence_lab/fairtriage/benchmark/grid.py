@@ -21,6 +21,7 @@ import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
@@ -102,11 +103,10 @@ def run_grid(
     *,
     stay_minutes: float | None = None,
     horizon: float = DEFAULT_HORIZON,
-    fixed_quotas:
-        Mapping[TriageCategory, int]
-        | FixedQuotaConfig
-        | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
-        | None = None,
+    fixed_quotas: Mapping[TriageCategory, int]
+    | FixedQuotaConfig
+    | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
+    | None = None,
     selected_specs: Iterable[str] | None = None,
     selected_policies: Iterable[str] | None = None,
 ) -> tuple[RunRecord, ...]:
@@ -124,20 +124,27 @@ def run_grid(
         if isinstance(fixed_quotas, Mapping):
             keys = tuple(fixed_quotas)
             if keys and all(isinstance(key, str) for key in keys):
+                quotas_by_spec = cast(
+                    Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig],
+                    fixed_quotas,
+                )
                 normalized_quotas = {
-                    name: normalize_fixed_quotas(specs[name], fixed_quotas[name])
-                    for name in fixed_quotas
+                    name: normalize_fixed_quotas(specs[name], quotas_by_spec[name])
+                    for name in quotas_by_spec
                     if name in specs
                 }
-                unknown = tuple(name for name in fixed_quotas if name not in specs)
+                unknown = tuple(name for name in quotas_by_spec if name not in specs)
                 if unknown:
-                    raise ValueError(f"unknown fixed-quota spec identity: {unknown[0]!r}")
+                    raise ValueError(
+                        f"unknown fixed-quota spec identity: {unknown[0]!r}"
+                    )
                 missing = tuple(name for name in specs if name not in normalized_quotas)
                 if missing:
                     raise ValueError(f"missing fixed quotas for spec {missing[0]!r}")
             else:
+                category_quotas = cast(Mapping[TriageCategory, int], fixed_quotas)
                 normalized_quotas = {
-                    name: normalize_fixed_quotas(spec, fixed_quotas)
+                    name: normalize_fixed_quotas(spec, category_quotas)
                     for name, spec in specs.items()
                 }
         else:

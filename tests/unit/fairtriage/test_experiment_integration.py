@@ -5,7 +5,11 @@ import pytest
 
 from ai_intelligence_lab.fairtriage.benchmark import (
     experiment as experiment_module,
+)
+from ai_intelligence_lab.fairtriage.benchmark import (
     grid as base_grid,
+)
+from ai_intelligence_lab.fairtriage.benchmark import (
     grid_repositioning,
     grid_specialty,
     runner,
@@ -114,15 +118,14 @@ def _write_manifest(
 
 def _assert_real_records(records, *, name, spec, policies, fixed_quotas=None):
     expected_hash = spec_hash(spec, fixed_quotas=fixed_quotas)
-    assert {(record.spec_name, record.seed, record.policy_name) for record in records} == {
-        (name, 0, policy) for policy in policies
-    }
+    assert {
+        (record.spec_name, record.seed, record.policy_name) for record in records
+    } == {(name, 0, policy) for policy in policies}
     assert all(type(record) is RunRecord for record in records)
     assert all(record.spec_hash == expected_hash for record in records)
     assert all(record.served == spec.casualties for record in records)
     assert all(
-        record.served + record.unserved_total == spec.casualties
-        for record in records
+        record.served + record.unserved_total == spec.casualties for record in records
     )
     assert all(record.categories and record.horizon_waits for record in records)
 
@@ -193,9 +196,7 @@ def test_manifest_without_horizon_uses_legacy_default_in_real_execution(
     tmp_path, monkeypatch
 ):
     name, _unselected, spec = _install_small_grid(monkeypatch, "base_grid")
-    path = _write_manifest(
-        tmp_path, "base_grid", name, spec, ["greedy"], horizon=None
-    )
+    path = _write_manifest(tmp_path, "base_grid", name, spec, ["greedy"], horizon=None)
     loaded = load_experiment_manifest(path)
 
     assert loaded.horizon == runner.DEFAULT_HORIZON
@@ -236,7 +237,7 @@ def test_repositioning_stay_duration_reaches_real_simulation(
 
     assert pairs == ()
     assert len(records) == 1
-    scenario, result, executed_stay = simulations[0]
+    _scenario, result, executed_stay = simulations[0]
     assert executed_stay == stay_minutes
     assert result.end_time == pytest.approx(
         result.transports[0].delivered_at + (stay_minutes or 0.0)
@@ -246,7 +247,9 @@ def test_repositioning_stay_duration_reaches_real_simulation(
 
 def test_specialty_manifest_runs_only_selected_spec_and_policies(tmp_path, monkeypatch):
     name, unselected, spec = _install_small_grid(monkeypatch, "specialty_grid")
-    path = _write_manifest(tmp_path, "specialty_grid", name, spec, ["optimal", "greedy"])
+    path = _write_manifest(
+        tmp_path, "specialty_grid", name, spec, ["optimal", "greedy"]
+    )
     loaded = load_experiment_manifest(path)
 
     records, pairs = experiment_module._dispatch(loaded, (str(path),))
@@ -283,9 +286,7 @@ def test_fixed_quota_manifest_creates_quota_sensitive_real_records_and_artifact(
 ):
     name, unselected, spec = _install_small_grid(monkeypatch, "base_grid")
     configured = {"RED": 1, "YELLOW": 0, "GREEN": 0, "BLACK": 0}
-    path = _write_manifest(
-        tmp_path, "base_grid", name, spec, ["greedy"], configured
-    )
+    path = _write_manifest(tmp_path, "base_grid", name, spec, ["greedy"], configured)
     loaded = load_experiment_manifest(path)
     expected_config = normalize_fixed_quotas(
         spec, {TriageCategory[key]: count for key, count in configured.items()}
@@ -428,9 +429,7 @@ def test_invalid_manifest_and_existing_output_do_not_generate_or_simulate(
 
     existing_output = tmp_path / "existing-output"
     existing_output.mkdir()
-    path = _write_manifest(
-        tmp_path, "base_grid", name, spec, ["greedy"]
-    )
+    path = _write_manifest(tmp_path, "base_grid", name, spec, ["greedy"])
     manifest_data = json.loads(path.read_text(encoding="utf-8"))
     manifest_data["output"] = str(existing_output)
     path.write_text(json.dumps(manifest_data), encoding="utf-8")

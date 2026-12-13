@@ -16,10 +16,10 @@ import heapq
 from collections.abc import Callable, Iterator
 from itertools import count
 
-from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.algorithms.search.paths import build_path
 from ai_intelligence_lab.algorithms.search.space import Node, SearchSpace
 from ai_intelligence_lab.core.events import AlgorithmEvent, EventType
+from ai_intelligence_lab.core.numeric import is_finite_number
 
 Heuristic = Callable[[Node], float]
 

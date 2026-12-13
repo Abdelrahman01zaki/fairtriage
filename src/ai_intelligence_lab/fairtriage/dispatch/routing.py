@@ -10,9 +10,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import cast
 
-from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.algorithms.search.best_first import best_first
 from ai_intelligence_lab.core.events import AlgorithmEvent, EventType
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.environments.road_network import RoadNetwork
 
 

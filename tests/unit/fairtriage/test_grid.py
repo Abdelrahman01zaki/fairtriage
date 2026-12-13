@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 import ai_intelligence_lab.fairtriage.benchmark.grid as grid_module
+from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark.comparison import (
     metric_by_name,
     total_horizon_wait,
@@ -20,10 +21,12 @@ from ai_intelligence_lab.fairtriage.benchmark.grid import (
 )
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
 from ai_intelligence_lab.fairtriage.benchmark.runner import Experiment, run_experiment
-from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.scenarios.generator import FixedQuotaConfig, ScenarioSpec
 from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
+from ai_intelligence_lab.fairtriage.scenarios.generator import (
+    FixedQuotaConfig,
+    ScenarioSpec,
+)
 
 
 def test_manifest_selected_spec_filter_executes_only_selected_cells():
@@ -305,9 +308,7 @@ def test_plain_grid_overflow_difference_is_unavailable_but_metric_is_valid(
 
 def test_plain_grid_real_derived_overflow_is_unavailable(records):
     name = next(iter(grid_specs()))
-    overflowing_waits = (
-        HorizonWaits(TriageCategory.RED, 2, 1e308, 0.0),
-    )
+    overflowing_waits = (HorizonWaits(TriageCategory.RED, 2, 1e308, 0.0),)
     overflowing_records = tuple(
         replace(record, horizon_waits=overflowing_waits)
         if record.spec_name == name

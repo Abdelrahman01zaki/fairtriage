@@ -83,9 +83,7 @@ class MetricObservation:
             )
 
     @classmethod
-    def from_value(
-        cls, value: object, *, missing_reason: str
-    ) -> MetricObservation:
+    def from_value(cls, value: object, *, missing_reason: str) -> MetricObservation:
         if value is None:
             return cls("unavailable", None, missing_reason)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -186,16 +184,14 @@ def _factory_callback(
         ) from error
     if not isinstance(produced, tuple) or len(produced) != 2:
         raise ValueError(
-            f"{name}_factory must return (callback, configuration_id) "
-            f"for the {arm} arm"
+            f"{name}_factory must return (callback, configuration_id) for the {arm} arm"
         )
     callback, configuration_id = produced
     if not callable(callback):
         raise ValueError(f"{name}_factory must return a callable for the {arm} arm")
     if not isinstance(configuration_id, str) or not configuration_id.strip():
         raise ValueError(
-            f"{name}_factory must return a non-empty configuration_id "
-            f"for the {arm} arm"
+            f"{name}_factory must return a non-empty configuration_id for the {arm} arm"
         )
     return callback, configuration_id
 
@@ -215,9 +211,7 @@ def _resolve_callback_pair(
             )
         reference = _callable_reference(callback)
         configuration_id = reference["value"]
-        if reference["status"] != "identified" or not isinstance(
-            configuration_id, str
-        ):
+        if reference["status"] != "identified" or not isinstance(configuration_id, str):
             raise ValueError(f"the built-in {name} callback has no stable identity")
         return CallbackPair(
             callback,
@@ -335,6 +329,7 @@ def _record_missing_metrics(record: RunRecord) -> list[dict[str, object]]:
                 )
 
         horizon = horizon_rows.get(category)
+        horizon_values: tuple[tuple[str, str | None], tuple[str, str | None]]
         if horizon is None:
             horizon_values = (
                 ("horizon_mean_wait", "horizon_metric_not_recorded"),
@@ -359,15 +354,15 @@ def _record_missing_metrics(record: RunRecord) -> list[dict[str, object]]:
                     ),
                 ),
             )
-        for name, reason in horizon_values:
-            if reason is not None:
+        for name, horizon_reason in horizon_values:
+            if horizon_reason is not None:
                 missing.append(
                     {
                         "category": category.name,
                         "metric": name,
                         "status": "unavailable",
                         "value": None,
-                        "reason": reason,
+                        "reason": horizon_reason,
                     }
                 )
     return missing
@@ -507,9 +502,7 @@ def run_paired(
         raise ValueError("source_revision must be a non-empty string when supplied")
 
     normalized_fixed_quotas = (
-        normalize_fixed_quotas(spec, fixed_quotas)
-        if fixed_quotas is not None
-        else None
+        normalize_fixed_quotas(spec, fixed_quotas) if fixed_quotas is not None else None
     )
 
     priority_callbacks = _resolve_callback_pair(
@@ -658,9 +651,7 @@ def paired_sidecar_dict(pair: PairedRunResult) -> dict[str, object]:
                 fixed_quotas=pair.fixed_quotas,
             ),
             "priority_rule": _callback_setting(pair.priority_callbacks),
-            "repositioning_rule": _callback_setting(
-                pair.repositioning_callbacks
-            ),
+            "repositioning_rule": _callback_setting(pair.repositioning_callbacks),
             "horizon_minutes": pair.horizon,
             "stay_minutes": pair.spec.stay_minutes,
             "trace": False,
@@ -673,9 +664,7 @@ def paired_sidecar_dict(pair: PairedRunResult) -> dict[str, object]:
         "provenance": {
             "source_revision": {
                 "status": (
-                    "provided"
-                    if pair.source_revision is not None
-                    else "unavailable"
+                    "provided" if pair.source_revision is not None else "unavailable"
                 ),
                 "value": pair.source_revision,
                 "reason": None

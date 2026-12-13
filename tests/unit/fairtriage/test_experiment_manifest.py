@@ -10,20 +10,34 @@ from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
     load_experiment_manifest,
     validate_experiment_manifest,
 )
-from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
+from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 
 
-def _manifest(tmp_path: Path, *, workflow="base_grid", generation=None, seeds=None,
-             selected=None, simulation=None, output=None):
+def _manifest(
+    tmp_path: Path,
+    *,
+    workflow="base_grid",
+    generation=None,
+    seeds=None,
+    selected=None,
+    simulation=None,
+    output=None,
+):
     if workflow == "base_grid":
         specs = grid_specs(None)
     elif workflow == "specialty_grid":
-        from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import grid_specs as specialty_specs
+        from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
+            grid_specs as specialty_specs,
+        )
+
         specs = specialty_specs(None)
     else:
-        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import grid_specs as repositioning_specs
+        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import (
+            grid_specs as repositioning_specs,
+        )
+
         specs = repositioning_specs()
     selected = selected or [next(iter(specs))]
     seed_values = [0] if seeds is None else seeds
@@ -39,13 +53,18 @@ def _manifest(tmp_path: Path, *, workflow="base_grid", generation=None, seeds=No
         "specialty_grid": ["greedy", "greedy_fifo", "optimal", "optimal_fifo"],
         "repositioning_grid": ["greedy", "greedy_stay", "greedy_adaptive"],
     }[workflow]
-    from ai_intelligence_lab.fairtriage.scenarios.generator import normalize_fixed_quotas
+    from ai_intelligence_lab.fairtriage.scenarios.generator import (
+        normalize_fixed_quotas,
+    )
+
     specs_with_hashes = []
     for name in selected:
         spec = specs[name]
         if generation["mode"] == "fixed":
             if generation["global_quotas"] is not None:
-                parsed = {TriageCategory[k]: v for k, v in generation["global_quotas"].items()}
+                parsed = {
+                    TriageCategory[k]: v for k, v in generation["global_quotas"].items()
+                }
                 if set(parsed) != set(TriageCategory):
                     actual_hash = spec_hash(spec)
                     specs_with_hashes.append({"name": name, "spec_hash": actual_hash})
@@ -80,7 +99,7 @@ def balanced_quotas(red=3, yellow=3, green=3, black=3):
 
 
 def test_load_valid_probabilistic_manifest_and_canonical_output(tmp_path):
-    path, payload = _manifest(tmp_path)
+    path, _payload = _manifest(tmp_path)
     manifest = load_experiment_manifest(path)
     encoded = canonical_manifest_json(manifest)
     assert json.loads(encoded)["schema"] == SCHEMA
@@ -102,12 +121,19 @@ def test_fixed_spec_hash_matches_normalized_quota_hash(tmp_path):
         selected=[name],
     )
     payload = json.loads(path.read_text(encoding="utf-8"))
-    from ai_intelligence_lab.fairtriage.scenarios.generator import normalize_fixed_quotas
-    normalized = normalize_fixed_quotas(spec, {TriageCategory[k]: v for k, v in fixed.items()})
-    payload["selected_specs"] = [{
-        "name": name,
-        "spec_hash": spec_hash(spec, fixed_quotas=normalized),
-    }]
+    from ai_intelligence_lab.fairtriage.scenarios.generator import (
+        normalize_fixed_quotas,
+    )
+
+    normalized = normalize_fixed_quotas(
+        spec, {TriageCategory[k]: v for k, v in fixed.items()}
+    )
+    payload["selected_specs"] = [
+        {
+            "name": name,
+            "spec_hash": spec_hash(spec, fixed_quotas=normalized),
+        }
+    ]
     path.write_text(json.dumps(payload), encoding="utf-8")
     manifest = load_experiment_manifest(path)
     assert manifest.selected_specs[0][2] == spec_hash(
@@ -141,7 +167,9 @@ def test_valid_global_fixed_quota_for_equal_casualty_specs(tmp_path):
 
 
 def test_global_fixed_quota_rejects_unequal_casualty_specs(tmp_path, monkeypatch):
-    import ai_intelligence_lab.fairtriage.benchmark.experiment_manifest as manifest_module
+    from ai_intelligence_lab.fairtriage.benchmark import (
+        experiment_manifest as manifest_module,
+    )
     from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 
     monkeypatch.setattr(
@@ -152,28 +180,32 @@ def test_global_fixed_quota_rejects_unequal_casualty_specs(tmp_path, monkeypatch
             "twelve": ScenarioSpec(casualties=12),
         },
     )
-    from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
     eight = ScenarioSpec(casualties=8)
     twelve = ScenarioSpec(casualties=12)
     path = tmp_path / "experiment.json"
-    path.write_text(json.dumps({
-        "schema": "fairtriage.experiment",
-        "schema_version": 1,
-        "workflow": "base_grid",
-        "selected_specs": [
-            {"name": "eight", "spec_hash": spec_hash(eight)},
-            {"name": "twelve", "spec_hash": spec_hash(twelve)},
-        ],
-        "seeds": [0],
-        "policies": ["greedy", "greedy_fifo"],
-        "generation": {
-            "mode": "fixed",
-            "global_quotas": balanced_quotas(3, 3, 3, 3),
-            "per_spec_quotas": None,
-        },
-        "simulation": {"horizon": 1500, "stay_minutes": None},
-        "output": str(tmp_path / "experiment-output"),
-    }), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "schema": "fairtriage.experiment",
+                "schema_version": 1,
+                "workflow": "base_grid",
+                "selected_specs": [
+                    {"name": "eight", "spec_hash": spec_hash(eight)},
+                    {"name": "twelve", "spec_hash": spec_hash(twelve)},
+                ],
+                "seeds": [0],
+                "policies": ["greedy", "greedy_fifo"],
+                "generation": {
+                    "mode": "fixed",
+                    "global_quotas": balanced_quotas(3, 3, 3, 3),
+                    "per_spec_quotas": None,
+                },
+                "simulation": {"horizon": 1500, "stay_minutes": None},
+                "output": str(tmp_path / "experiment-output"),
+            }
+        ),
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="equal casualty counts"):
         manifest_module.load_experiment_manifest(path)
 
@@ -185,9 +217,7 @@ def test_per_spec_fixed_quotas_accept_existing_grid_specs(tmp_path):
         generation={
             "mode": "fixed",
             "global_quotas": None,
-            "per_spec_quotas": {
-                name: balanced_quotas(3, 3, 3, 3) for name in selected
-            },
+            "per_spec_quotas": {name: balanced_quotas(3, 3, 3, 3) for name in selected},
         },
         selected=selected,
     )
@@ -223,9 +253,7 @@ def test_missing_unknown_duplicate_and_ambiguous_spec_entries(tmp_path):
         {"name": "b1_a2_w0", "spec_hash": duplicate_hash},
         {"name": "b1_a2_w0", "spec_hash": duplicate_hash},
     ]
-    payload["generation"]["per_spec_quotas"] = {
-        "b1_a2_w0": balanced_quotas()
-    }
+    payload["generation"]["per_spec_quotas"] = {"b1_a2_w0": balanced_quotas()}
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate identities"):
         load_experiment_manifest(path)
@@ -327,7 +355,9 @@ def test_in_memory_manifest_validation_matches_file_loader_without_mutation(tmp_
     assert payload == original
 
 
-def test_in_memory_manifest_validation_does_not_access_filesystem(tmp_path, monkeypatch):
+def test_in_memory_manifest_validation_does_not_access_filesystem(
+    tmp_path, monkeypatch
+):
     _path, payload = _manifest(tmp_path)
 
     def reject_filesystem_access(*_args, **_kwargs):

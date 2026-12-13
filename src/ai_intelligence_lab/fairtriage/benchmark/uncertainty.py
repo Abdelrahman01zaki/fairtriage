@@ -446,11 +446,12 @@ def _macro_horizon_gini_pair_coverage_from_classifications(
         reasons.append((seed, reason))
 
     excluded_pairs = sum(
-        not classification.eligibility.eligible
-        for classification in classifications
+        not classification.eligibility.eligible for classification in classifications
     )
     if len(classifications) != expected_pairs:
-        raise ValueError("macro coverage classification count does not match expected pairs")
+        raise ValueError(
+            "macro coverage classification count does not match expected pairs"
+        )
     seeds = tuple(classification.seed for classification in classifications)
     if len(seeds) != len(set(seeds)):
         raise ValueError("macro coverage classified a manifest seed more than once")
@@ -533,9 +534,7 @@ def summarize_macro_horizon_gini(
         if item.eligibility.eligible and item.difference is not None
     )
     exclusions = tuple(
-        item.eligibility
-        for item in classifications
-        if not item.eligibility.eligible
+        item.eligibility for item in classifications if not item.eligibility.eligible
     )
     coverage = _macro_horizon_gini_pair_coverage_from_classifications(
         classifications,

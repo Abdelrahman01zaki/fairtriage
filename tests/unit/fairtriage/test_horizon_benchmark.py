@@ -151,7 +151,7 @@ def test_fixed_quota_run_once_rejects_inconsistent_total():
         TriageCategory.BLACK: 1,
     }
 
-    with pytest.raises(ValueError, match="total must equal spec.casualties"):
+    with pytest.raises(ValueError, match=r"total must equal spec\.casualties"):
         run_once(
             "balanced",
             ScenarioSpec(casualties=8),

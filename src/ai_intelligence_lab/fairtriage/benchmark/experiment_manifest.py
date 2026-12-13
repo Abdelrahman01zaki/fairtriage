@@ -2,10 +2,10 @@
 
 import json
 import platform
-import sys
+from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 from ai_intelligence_lab.fairtriage.benchmark.runner import DEFAULT_HORIZON
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
@@ -37,7 +37,9 @@ def _quota_mapping(value: object, name: str) -> dict[TriageCategory, int]:
         try:
             category = TriageCategory[category_name]
         except KeyError:
-            raise ValueError(f"{name} contains unknown category {category_name!r}") from None
+            raise ValueError(
+                f"{name} contains unknown category {category_name!r}"
+            ) from None
         if category in parsed:
             raise ValueError(f"{name} contains duplicate category {category_name}")
         parsed[category] = _strict_int(count, f"quota for {category_name}")
@@ -81,7 +83,7 @@ class ExperimentQuotaPlan:
 @dataclass(frozen=True, slots=True)
 class ValidatedExperimentManifest:
     workflow: str
-    selected_specs: tuple[tuple[str, object, str], ...]
+    selected_specs: tuple[tuple[str, ScenarioSpec, str], ...]
     seeds: tuple[int, ...]
     policies: tuple[str, ...]
     generation: ExperimentQuotaPlan
@@ -109,15 +111,23 @@ class ValidatedExperimentManifest:
         }
 
 
-def _load_grid_specs(workflow: str, stay_minutes: float | None):
+def _load_grid_specs(
+    workflow: str,
+    stay_minutes: float | None,
+) -> Mapping[str, ScenarioSpec]:
     if workflow == "base_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
+
         return grid_specs(stay_minutes)
     if workflow == "specialty_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import grid_specs
+
         return grid_specs(stay_minutes)
     if workflow == "repositioning_grid":
-        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import grid_specs
+        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import (
+            grid_specs,
+        )
+
         return grid_specs(stay_minutes)
     raise ValueError(f"unknown workflow {workflow!r}")
 
@@ -125,12 +135,19 @@ def _load_grid_specs(workflow: str, stay_minutes: float | None):
 def _grid_policies(workflow: str) -> tuple[str, ...]:
     if workflow == "base_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid import grid_policies
+
         return tuple(grid_policies())
     if workflow == "specialty_grid":
-        from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import grid_policies
+        from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import (
+            grid_policies,
+        )
+
         return tuple(grid_policies())
     if workflow == "repositioning_grid":
-        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import grid_policies
+        from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import (
+            grid_policies,
+        )
+
         return tuple(grid_policies())
     raise ValueError(f"unknown workflow {workflow!r}")
 
@@ -138,7 +155,12 @@ def _grid_policies(workflow: str) -> tuple[str, ...]:
 def load_experiment_manifest(path: Path | str) -> ValidatedExperimentManifest:
     source = Path(path)
     try:
-        raw = json.loads(source.read_text(encoding="utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON constant {value}")))
+        raw = json.loads(
+            source.read_text(encoding="utf-8"),
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"invalid JSON constant {value}")
+            ),
+        )
     except FileNotFoundError:
         raise ValueError(f"manifest does not exist: {source}") from None
     except json.JSONDecodeError as error:
@@ -190,11 +212,12 @@ def validate_experiment_manifest(
     horizon = simulation.get("horizon", DEFAULT_HORIZON)
     if isinstance(horizon, bool) or not isinstance(horizon, (int, float)):
         raise ValueError("horizon must be a finite positive number")
-    if not 0 < horizon:
+    if horizon <= 0:
         raise ValueError("horizon must be a finite positive number")
     if not isinstance(horizon, float):
         horizon = float(horizon)
     import math
+
     if not math.isfinite(horizon):
         raise ValueError("horizon must be a finite positive number")
 
@@ -202,7 +225,7 @@ def validate_experiment_manifest(
     if stay_minutes is not None:
         if isinstance(stay_minutes, bool) or not isinstance(stay_minutes, (int, float)):
             raise ValueError("stay_minutes must be a finite positive number or null")
-        if not 0 < stay_minutes:
+        if stay_minutes <= 0:
             raise ValueError("stay_minutes must be a finite positive number or null")
         if not isinstance(stay_minutes, float):
             stay_minutes = float(stay_minutes)
@@ -246,13 +269,13 @@ def validate_experiment_manifest(
     specs = _load_grid_specs(workflow, stay_minutes)
     unknown_specs = tuple(name for name in selected if name not in specs)
     if unknown_specs:
-        raise ValueError(f"unknown selected spec identities: {', '.join(unknown_specs)}")
+        raise ValueError(
+            f"unknown selected spec identities: {', '.join(unknown_specs)}"
+        )
     selected_set = set(selected)
-    selected = tuple(name for name in specs if name in selected_set)
-    selected_specs: list[tuple[str, ScenarioSpec, str]] = []
-
+    ordered_selected = tuple(name for name in specs if name in selected_set)
     resolved_selected_specs: list[tuple[str, ScenarioSpec, str]] = []
-    for name in selected:
+    for name in ordered_selected:
         resolved_selected_specs.append((name, specs[name], declared_hashes[name]))
 
     generation = raw.get("generation")
@@ -265,7 +288,9 @@ def validate_experiment_manifest(
     global_value = generation.get("global_quotas")
     per_spec_value = generation.get("per_spec_quotas")
     if global_value is not None and per_spec_value is not None:
-        raise ValueError("generation cannot specify global and per-spec quotas together")
+        raise ValueError(
+            "generation cannot specify global and per-spec quotas together"
+        )
 
     if mode == "probabilistic":
         if global_value is not None or per_spec_value is not None:
@@ -274,27 +299,43 @@ def validate_experiment_manifest(
     else:
         if global_value is not None:
             if per_spec_value is not None:
-                raise ValueError("generation cannot specify global and per-spec quotas together")
-            casualty_counts = {spec.casualties for _, spec, _ in resolved_selected_specs}
+                raise ValueError(
+                    "generation cannot specify global and per-spec quotas together"
+                )
+            casualty_counts = {
+                spec.casualties for _, spec, _ in resolved_selected_specs
+            }
             if len(casualty_counts) != 1:
-                raise ValueError("global quotas require all selected specs to have equal casualty counts")
+                raise ValueError(
+                    "global quotas require all selected specs to have "
+                    "equal casualty counts"
+                )
             parsed = _quota_mapping(global_value, "global_quotas")
             config = normalize_fixed_quotas(resolved_selected_specs[0][1], parsed)
             quota_plan = ExperimentQuotaPlan("fixed", config, ())
         elif per_spec_value is not None:
             if not isinstance(per_spec_value, dict):
                 raise ValueError("per_spec_quotas must be an object")
-            if set(per_spec_value) != {name for name, _spec, _hash in resolved_selected_specs}:
-                raise ValueError("per-spec quotas must contain exactly every selected spec")
+            if set(per_spec_value) != {
+                name for name, _spec, _hash in resolved_selected_specs
+            }:
+                raise ValueError(
+                    "per-spec quotas must contain exactly every selected spec"
+                )
             normalized: list[tuple[str, FixedQuotaConfig]] = []
             for name, spec, _hash in resolved_selected_specs:
-                parsed = _quota_mapping(per_spec_value[name], f"per-spec quota for {name}")
+                parsed = _quota_mapping(
+                    per_spec_value[name], f"per-spec quota for {name}"
+                )
                 normalized.append((name, normalize_fixed_quotas(spec, parsed)))
             quota_plan = ExperimentQuotaPlan("fixed", None, tuple(normalized))
         else:
-            raise ValueError("fixed generation requires global_quotas or per_spec_quotas")
+            raise ValueError(
+                "fixed generation requires global_quotas or per_spec_quotas"
+            )
 
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
+
     final_selected_specs: list[tuple[str, ScenarioSpec, str]] = []
     for name, spec, _declared_hash in resolved_selected_specs:
         actual_hash = spec_hash(spec, fixed_quotas=quota_plan.quota_for(name))
@@ -320,21 +361,22 @@ def validate_experiment_manifest(
 
 
 def canonical_manifest_json(manifest: ValidatedExperimentManifest) -> str:
-    return json.dumps(manifest.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return json.dumps(
+        manifest.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
 
 
 def runtime_provenance(invocation: tuple[str, ...]) -> dict[str, object]:
     import subprocess
+
     revision = "unavailable"
-    try:
+    with suppress(Exception):
         revision = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
         ).stdout.strip()
-    except Exception:
-        pass
     return {
         "git_revision": revision,
         "python_version": platform.python_version(),

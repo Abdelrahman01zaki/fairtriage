@@ -130,9 +130,7 @@ def test_non_finite_integer_or_float_context_times_remain_rejected(bad_time):
     with pytest.raises(ValueError, match="decision_time"):
         make_context(problem, now=bad_time)
     with pytest.raises(ValueError, match="arrived_at"):
-        FairWaitDemandContext(
-            "d", "RED", bad_time, Fraction(0), frozenset(), ()
-        )
+        FairWaitDemandContext("d", "RED", bad_time, Fraction(0), frozenset(), ())
 
 
 def test_large_integer_waiting_age_changes_the_fairness_allocation():
@@ -198,9 +196,7 @@ def test_context_validates_decision_time_arrival_and_exact_waiting_age():
 
 def test_negative_waiting_age_is_rejected():
     with pytest.raises(ValueError, match="waiting_age"):
-        FairWaitDemandContext(
-            "d", "RED", 0, Fraction(-1), frozenset(), ()
-        )
+        FairWaitDemandContext("d", "RED", 0, Fraction(-1), frozenset(), ())
 
 
 def test_contexts_are_immutable():
@@ -267,13 +263,9 @@ def test_groups_use_category_needs_and_structural_feasibility():
     by_id = {item.demand_id: item for item in context.demands}
 
     assert by_id["same-a"].group_signature == by_id["same-b"].group_signature
+    assert by_id["same-a"].group_signature != by_id["different-needs"].group_signature
     assert (
-        by_id["same-a"].group_signature
-        != by_id["different-needs"].group_signature
-    )
-    assert (
-        by_id["same-a"].group_signature
-        != by_id["different-category"].group_signature
+        by_id["same-a"].group_signature != by_id["different-category"].group_signature
     )
 
 
@@ -455,8 +447,7 @@ def _brute_score(problem, context, chosen):
     priorities = sorted({item.priority for item in problem.demands})
     service = tuple(
         -sum(
-            item.priority == priority and item.id in chosen
-            for item in problem.demands
+            item.priority == priority and item.id in chosen for item in problem.demands
         )
         for priority in priorities
     )
@@ -566,9 +557,7 @@ def test_small_instances_match_brute_force_lexicographic_optimum():
         result = FairWaitAllocator().allocate(problem, context)
 
         validate_allocation(problem, result)
-        chosen = {
-            item.demand_id: item.resource_id for item in result.placements
-        }
+        chosen = {item.demand_id: item.resource_id for item in result.placements}
         assert _brute_score(problem, context, chosen) == _brute_best_score(
             problem, context
         ), f"seed {seed}"

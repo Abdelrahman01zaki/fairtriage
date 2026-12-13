@@ -55,9 +55,7 @@ def generation_manifest(
 ) -> dict[str, object]:
     """Return deterministic JSON-ready standalone generation provenance."""
     config = (
-        normalize_fixed_quotas(spec, fixed_quotas)
-        if fixed_quotas is not None
-        else None
+        normalize_fixed_quotas(spec, fixed_quotas) if fixed_quotas is not None else None
     )
     return {
         "schema": "fairtriage.generation-manifest",

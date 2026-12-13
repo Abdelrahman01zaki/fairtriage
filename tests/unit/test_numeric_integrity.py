@@ -23,15 +23,15 @@ from ai_intelligence_lab.fairtriage.benchmark.triage_error_split_run import (
 )
 from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
     _is_invalid_metric_value,
-    _require_finite_real as require_uncertainty_finite,
     pair_coverage,
+)
+from ai_intelligence_lab.fairtriage.benchmark.uncertainty import (
+    _require_finite_real as require_uncertainty_finite,
 )
 from ai_intelligence_lab.fairtriage.dispatch.routing import Route
 from ai_intelligence_lab.fairtriage.domain.ambulance import Ambulance
 from ai_intelligence_lab.fairtriage.domain.casualty import Casualty
-from ai_intelligence_lab.fairtriage.domain.hospital import Hospital
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import HorizonWaits
 from ai_intelligence_lab.fairtriage.scenarios.generator import (
     ScenarioSpec,
     generate_scenario,
@@ -106,9 +106,11 @@ def test_float_validators_reject_unrepresentable_integers_as_value_error(build):
         build()
 
 
-def test_metric_coverage_classifies_unrepresentable_integer_and_differences_stay_strict():
+def test_pair_coverage_rejects_unrepresentable_integer():
     records = (_record("a"), _record("b"))
-    metric = lambda _record: HUGE
+
+    def metric(_record):
+        return HUGE
 
     coverage = pair_coverage(records, "s", "a", "b", metric)
 

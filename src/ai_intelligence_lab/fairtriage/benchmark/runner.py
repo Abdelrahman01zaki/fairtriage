@@ -8,6 +8,7 @@ runs without changing this module.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import cast
 
 from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.benchmark.policy import Policy
@@ -16,6 +17,7 @@ from ai_intelligence_lab.fairtriage.benchmark.records import (
     RunRecord,
     spec_hash,
 )
+from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.fairness.metrics import (
     fairness_report,
     horizon_fairness,
@@ -26,7 +28,6 @@ from ai_intelligence_lab.fairtriage.scenarios.generator import (
     generate_scenario_for_experiment,
     normalize_fixed_quotas,
 )
-from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 from ai_intelligence_lab.fairtriage.simulation.engine import simulate
 from ai_intelligence_lab.fairtriage.simulation.scenario import (
     Scenario,
@@ -88,9 +89,7 @@ def run_once(
     ):
         raise ValueError("horizon must be a finite time above zero")
     normalized_quotas = (
-        normalize_fixed_quotas(spec, fixed_quotas)
-        if fixed_quotas is not None
-        else None
+        normalize_fixed_quotas(spec, fixed_quotas) if fixed_quotas is not None else None
     )
     scenario = generate_scenario_for_experiment(
         spec,
@@ -148,31 +147,40 @@ def run_experiment(
     experiment: Experiment,
     *,
     horizon: float = DEFAULT_HORIZON,
-    fixed_quotas:
-        Mapping[TriageCategory, int]
-        | FixedQuotaConfig
-        | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
-        | None = None,
+    fixed_quotas: Mapping[TriageCategory, int]
+    | FixedQuotaConfig
+    | Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig]
+    | None = None,
 ) -> tuple[RunRecord, ...]:
     """Every record of ``experiment``, in spec, then seed, then policy order."""
     records: list[RunRecord] = []
     for spec_name, spec in experiment.specs.items():
-        spec_fixed_quotas = fixed_quotas
-        if fixed_quotas is not None:
-            if isinstance(fixed_quotas, Mapping) and not isinstance(
-                fixed_quotas, FixedQuotaConfig
-            ):
-                keys = tuple(fixed_quotas)
-                if keys and all(isinstance(key, str) for key in keys):
-                    if spec_name not in fixed_quotas:
-                        raise ValueError(
-                            f"missing fixed quotas for participating spec {spec_name!r}"
-                        )
-                    spec_fixed_quotas = fixed_quotas[spec_name]
-                elif all(isinstance(key, TriageCategory) for key in keys):
-                    spec_fixed_quotas = fixed_quotas
-                else:
-                    raise ValueError("fixed quotas must use category or spec-name keys")
+        spec_fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = (
+            cast(
+                Mapping[TriageCategory, int] | FixedQuotaConfig | None,
+                fixed_quotas,
+            )
+        )
+        if (
+            fixed_quotas is not None
+            and isinstance(fixed_quotas, Mapping)
+            and not isinstance(fixed_quotas, FixedQuotaConfig)
+        ):
+            keys = tuple(fixed_quotas)
+            if keys and all(isinstance(key, str) for key in keys):
+                quotas_by_spec = cast(
+                    Mapping[str, Mapping[TriageCategory, int] | FixedQuotaConfig],
+                    fixed_quotas,
+                )
+                if spec_name not in quotas_by_spec:
+                    raise ValueError(
+                        f"missing fixed quotas for participating spec {spec_name!r}"
+                    )
+                spec_fixed_quotas = quotas_by_spec[spec_name]
+            elif all(isinstance(key, TriageCategory) for key in keys):
+                spec_fixed_quotas = cast(Mapping[TriageCategory, int], fixed_quotas)
+            else:
+                raise ValueError("fixed quotas must use category or spec-name keys")
         normalized_quotas = (
             normalize_fixed_quotas(spec, spec_fixed_quotas)
             if spec_fixed_quotas is not None

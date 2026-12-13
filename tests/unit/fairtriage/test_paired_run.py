@@ -6,9 +6,9 @@ import pytest
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.fairtriage.benchmark import paired_run
 from ai_intelligence_lab.fairtriage.benchmark.paired_run import (
-    MetricObservation,
     PAIRED_RUN_SIDECAR_SCHEMA,
     PAIRED_RUN_SIDECAR_VERSION,
+    MetricObservation,
     paired_sidecar_dict,
     paired_sidecar_json,
     run_paired,
@@ -32,7 +32,6 @@ from ai_intelligence_lab.fairtriage.simulation.repositioning import (
     return_to_base,
 )
 from ai_intelligence_lab.fairtriage.transport.priority import by_urgency
-
 
 _SPEC = ScenarioSpec(
     casualties=2,
@@ -80,9 +79,7 @@ def test_pair_uses_one_scenario_and_identical_non_allocator_settings(monkeypatch
     assert calls[0][0] is calls[1][0] is pair.scenario
     assert calls[0][1]["priority"] is calls[1][1]["priority"] is by_urgency
     assert (
-        calls[0][1]["repositioning"]
-        is calls[1][1]["repositioning"]
-        is return_to_base
+        calls[0][1]["repositioning"] is calls[1][1]["repositioning"] is return_to_base
     )
     assert calls[0][1]["stay_minutes"] == calls[1][1]["stay_minutes"] == 5.0
     assert calls[0][1]["allocator"] is greedy_allocate
@@ -232,7 +229,9 @@ def test_factory_exception_identifies_factory_and_policy_arm():
     def failing_priority_factory():
         raise RuntimeError("priority construction failed")
 
-    with pytest.raises(ValueError, match="priority_factory.*Greedy policy arm") as error:
+    with pytest.raises(
+        ValueError, match=r"priority_factory.*Greedy policy arm"
+    ) as error:
         run_paired("small", _SPEC, 7, priority_factory=failing_priority_factory)
     assert isinstance(error.value.__cause__, RuntimeError)
 
@@ -246,7 +245,7 @@ def test_factory_exception_identifies_factory_and_policy_arm():
         raise RuntimeError("repositioning construction failed")
 
     with pytest.raises(
-        ValueError, match="repositioning_factory.*FairWait policy arm"
+        ValueError, match=r"repositioning_factory.*FairWait policy arm"
     ) as error:
         run_paired(
             "small",
@@ -368,9 +367,7 @@ def test_metric_observations_keep_zero_missing_and_non_finite_distinct():
     missing = MetricObservation.from_value(
         None, missing_reason="category_absent_from_scenario"
     )
-    invalid = MetricObservation.from_value(
-        float("inf"), missing_reason="unused"
-    )
+    invalid = MetricObservation.from_value(float("inf"), missing_reason="unused")
 
     assert zero.to_json_dict() == {"status": "measured", "value": 0.0, "reason": None}
     assert missing.to_json_dict() == {
@@ -403,19 +400,14 @@ def test_sidecar_is_versioned_canonical_json_with_missing_reasons(tmp_path):
     assert policies[0]["policy_name"] == "greedy"
     assert policies[0]["allocator"]["id"].endswith(":greedy_allocate")
     assert policies[1]["policy_name"] == "fair_wait"
-    assert (
-        policies[1]["allocator"]["id"]
-        == "fair_wait_normalized_unmet_exposure_v1"
-    )
+    assert policies[1]["allocator"]["id"] == "fair_wait_normalized_unmet_exposure_v1"
     assert sidecar["shared_settings"]["horizon_minutes"] == 1500.0
     assert json.loads(encoded) == sidecar
     assert paired_sidecar_json(pair) == encoded
 
     observations = sidecar["policies"][0]["missing_metrics"]
     absent_black = [
-        item
-        for item in observations
-        if item["category"] == TriageCategory.BLACK.name
+        item for item in observations if item["category"] == TriageCategory.BLACK.name
     ]
     assert absent_black
     assert all(item["status"] == "unavailable" for item in absent_black)
@@ -440,9 +432,9 @@ def test_repeated_inputs_reproduce_scenario_identity_and_records():
     assert first.fair_wait.result == second.fair_wait.result
     assert first.greedy.record == second.greedy.record
     assert first.fair_wait.record == second.fair_wait.record
-    assert paired_sidecar_dict(first)["pair_id"] == paired_sidecar_dict(second)[
-        "pair_id"
-    ]
+    assert (
+        paired_sidecar_dict(first)["pair_id"] == paired_sidecar_dict(second)["pair_id"]
+    )
 
 
 def test_default_horizon_matches_existing_runner_default():
@@ -498,9 +490,7 @@ def test_fixed_quota_pair_uses_one_scenario_and_records_provenance():
         "GREEN": 2,
         "BLACK": 2,
     }
-    assert generation["random_streams"]["category"] == (
-        "31:fixed-quota-categories"
-    )
+    assert generation["random_streams"]["category"] == ("31:fixed-quota-categories")
 
 
 def test_fixed_quota_pair_normalizes_config_before_generation_and_provenance():

@@ -29,6 +29,7 @@ def test_manifest_cli_dispatches_and_reports_success(tmp_path, monkeypatch):
     manifest = valid_manifest(tmp_path)
     name = next(iter(grid_specs()))
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
+
     manifest["selected_specs"] = [
         {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
     ]
@@ -36,36 +37,49 @@ def test_manifest_cli_dispatches_and_reports_success(tmp_path, monkeypatch):
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
     monkeypatch.setattr(experiment_module, "_dispatch", lambda manifest, argv: ())
-    monkeypatch.setattr(experiment_module, "_write_bundle", lambda manifest, records, argv: None)
+    monkeypatch.setattr(
+        experiment_module, "_write_bundle", lambda manifest, records, argv: None
+    )
 
     assert experiment_module.main([str(path)]) == 0
 
 
 def test_bundle_publishes_paired_sidecar_files(tmp_path, monkeypatch):
     from types import SimpleNamespace
+
     from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 
     name = next(iter(grid_specs()))
     manifest = valid_manifest(tmp_path)
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
     pair = SimpleNamespace(spec_name="b1_a2_w0", seed=0)
 
     def fake_write_sidecar(pair_path, pair_arg):
-        pair_path.write_text(json.dumps({
-            "schema": "fairtriage.paired-run",
-            "schema_version": 1,
-            "scenario": {
-                "spec_name": pair_arg.spec_name,
-                "spec_hash": "h",
-                "seed": pair_arg.seed,
-            },
-        }), encoding="utf-8")
+        pair_path.write_text(
+            json.dumps(
+                {
+                    "schema": "fairtriage.paired-run",
+                    "schema_version": 1,
+                    "scenario": {
+                        "spec_name": pair_arg.spec_name,
+                        "spec_hash": "h",
+                        "seed": pair_arg.seed,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
 
     monkeypatch.setattr(
         "ai_intelligence_lab.fairtriage.benchmark.paired_run.write_paired_sidecar",
@@ -89,13 +103,18 @@ def test_no_paired_directory_when_there_are_no_pairs(tmp_path):
 
     name = next(iter(grid_specs()))
     manifest = valid_manifest(tmp_path)
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
-    experiment_module._write_bundle(loaded, ((), ()) , ("python", "-m", "experiment"))
+    experiment_module._write_bundle(loaded, ((), ()), ("python", "-m", "experiment"))
 
     assert not (tmp_path / "bundle" / "paired").exists()
 
@@ -106,11 +125,16 @@ def test_failed_bundle_does_not_publish_completion_marker(tmp_path, monkeypatch)
 
     name = next(iter(grid_specs()))
     manifest = valid_manifest(tmp_path)
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
 
     def fail_write(records_path, records):
@@ -119,7 +143,9 @@ def test_failed_bundle_does_not_publish_completion_marker(tmp_path, monkeypatch)
 
     monkeypatch.setattr(experiment_module, "write_records", fail_write)
     with pytest.raises(RuntimeError, match="execution failed"):
-        experiment_module._write_bundle(loaded, ((), ()) , ("python", "-m", "experiment"))
+        experiment_module._write_bundle(
+            loaded, ((), ()), ("python", "-m", "experiment")
+        )
 
     output = tmp_path / "bundle"
     staging = tmp_path / ".bundle.tmp"
@@ -135,13 +161,17 @@ def test_failed_bundle_does_not_publish_completion_marker(tmp_path, monkeypatch)
 def test_status_marker_rename_failure_preserves_uncompleted_bundle(
     tmp_path, monkeypatch
 ):
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
     from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
 
     name = next(iter(grid_specs()))
     manifest = valid_manifest(tmp_path)
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
     loaded = load_experiment_manifest(path)
@@ -176,7 +206,9 @@ def test_base_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypat
 
     name = next(iter(grid_specs()))
     manifest = valid_manifest(tmp_path)
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     manifest["policies"] = ["greedy_fifo"]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -184,17 +216,29 @@ def test_base_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypat
     captured = {}
     from ai_intelligence_lab.fairtriage.benchmark import grid
 
-    def fake_run_grid(seeds, *, stay_minutes=None, horizon=1500,
-                      fixed_quotas=None, selected_specs=None, selected_policies=None):
-        captured.update({
-            "seeds": tuple(seeds),
-            "selected_specs": tuple(selected_specs),
-            "selected_policies": tuple(selected_policies),
-        })
+    def fake_run_grid(
+        seeds,
+        *,
+        stay_minutes=None,
+        horizon=1500,
+        fixed_quotas=None,
+        selected_specs=None,
+        selected_policies=None,
+    ):
+        captured.update(
+            {
+                "seeds": tuple(seeds),
+                "selected_specs": tuple(selected_specs),
+                "selected_policies": tuple(selected_policies),
+            }
+        )
         return ()
 
     monkeypatch.setattr(grid, "run_grid", fake_run_grid)
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
     records, pairs = experiment_module._dispatch(loaded, (str(path),))
 
@@ -204,7 +248,9 @@ def test_base_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypat
     assert captured["selected_policies"] == ("greedy_fifo",)
 
 
-def test_specialty_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypatch):
+def test_specialty_manifest_dispatch_executes_exact_policy_subset(
+    tmp_path, monkeypatch
+):
     from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import grid_specs
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 
@@ -212,23 +258,37 @@ def test_specialty_manifest_dispatch_executes_exact_policy_subset(tmp_path, monk
     manifest = valid_manifest(tmp_path)
     manifest["workflow"] = "specialty_grid"
     manifest["policies"] = ["optimal", "greedy"]
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
     captured = {}
     from ai_intelligence_lab.fairtriage.benchmark import grid_specialty
 
-    def fake_run_grid(seeds, *, stay_minutes=None, horizon=1500,
-                      fixed_quotas=None, selected_specs=None, selected_policies=None):
-        captured.update({
-            "selected_specs": tuple(selected_specs),
-            "selected_policies": tuple(selected_policies),
-        })
+    def fake_run_grid(
+        seeds,
+        *,
+        stay_minutes=None,
+        horizon=1500,
+        fixed_quotas=None,
+        selected_specs=None,
+        selected_policies=None,
+    ):
+        captured.update(
+            {
+                "selected_specs": tuple(selected_specs),
+                "selected_policies": tuple(selected_policies),
+            }
+        )
         return ()
 
     monkeypatch.setattr(grid_specialty, "run_grid", fake_run_grid)
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
     _, pairs = experiment_module._dispatch(loaded, (str(path),))
 
@@ -237,7 +297,9 @@ def test_specialty_manifest_dispatch_executes_exact_policy_subset(tmp_path, monk
     assert captured["selected_policies"] == ("greedy", "optimal")
 
 
-def test_repositioning_manifest_dispatch_executes_exact_policy_subset(tmp_path, monkeypatch):
+def test_repositioning_manifest_dispatch_executes_exact_policy_subset(
+    tmp_path, monkeypatch
+):
     from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import grid_specs
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
 
@@ -245,23 +307,37 @@ def test_repositioning_manifest_dispatch_executes_exact_policy_subset(tmp_path, 
     manifest = valid_manifest(tmp_path)
     manifest["workflow"] = "repositioning_grid"
     manifest["policies"] = ["greedy_adaptive", "greedy"]
-    manifest["selected_specs"] = [{"name": name, "spec_hash": spec_hash(grid_specs()[name])}]
+    manifest["selected_specs"] = [
+        {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
+    ]
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
     captured = {}
     from ai_intelligence_lab.fairtriage.benchmark import grid_repositioning
 
-    def fake_run_grid(seeds, *, stay_minutes=None, horizon=1500, fixed_quotas=None,
-                      selected_specs=None, selected_policies=None):
-        captured.update({
-            "selected_specs": tuple(selected_specs),
-            "selected_policies": tuple(selected_policies),
-        })
+    def fake_run_grid(
+        seeds,
+        *,
+        stay_minutes=None,
+        horizon=1500,
+        fixed_quotas=None,
+        selected_specs=None,
+        selected_policies=None,
+    ):
+        captured.update(
+            {
+                "selected_specs": tuple(selected_specs),
+                "selected_policies": tuple(selected_policies),
+            }
+        )
         return ()
 
     monkeypatch.setattr(grid_repositioning, "run_grid", fake_run_grid)
-    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import load_experiment_manifest
+    from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
+        load_experiment_manifest,
+    )
+
     loaded = load_experiment_manifest(path)
     _, pairs = experiment_module._dispatch(loaded, (str(path),))
 
@@ -290,8 +366,10 @@ def test_existing_output_destination_rejected_before_dispatch(tmp_path, monkeypa
     existing.mkdir()
     manifest = valid_manifest(tmp_path, output_name="existing-output")
     from ai_intelligence_lab.fairtriage.benchmark.grid import grid_specs
+
     name = next(iter(grid_specs()))
     from ai_intelligence_lab.fairtriage.benchmark.records import spec_hash
+
     manifest["selected_specs"] = [
         {"name": name, "spec_hash": spec_hash(grid_specs()[name])}
     ]

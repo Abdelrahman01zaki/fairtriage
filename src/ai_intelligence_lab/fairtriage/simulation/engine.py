@@ -11,10 +11,10 @@ casualty from the moment it is sent, so a hospital is never over-booked. A
 casualty that never gets a place is listed as unserved when the run ends.
 """
 
-from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.allocation.greedy import greedy_allocate
 from ai_intelligence_lab.allocation.model import Allocation, Allocator, Placement
 from ai_intelligence_lab.allocation.validation import validate_allocation
+from ai_intelligence_lab.core.numeric import is_finite_number
 from ai_intelligence_lab.fairtriage.dispatch.dispatcher import Dispatch, arrival_options
 from ai_intelligence_lab.fairtriage.dispatch.routing import find_route
 from ai_intelligence_lab.fairtriage.domain.casualty import Casualty

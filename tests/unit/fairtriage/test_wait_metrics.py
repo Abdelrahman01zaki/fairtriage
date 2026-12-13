@@ -120,9 +120,7 @@ def test_macro_horizon_gini_requires_all_four_categories():
         HorizonWaits(TriageCategory.YELLOW, 2, 1.0, 0.2),
         HorizonWaits(TriageCategory.GREEN, 2, 1.0, 0.3),
     )
-    record = RunRecord(
-        SCHEMA_VERSION, "s", "h", 1, "greedy", 6, 0, 1.0, (), waits
-    )
+    record = RunRecord(SCHEMA_VERSION, "s", "h", 1, "greedy", 6, 0, 1.0, (), waits)
     assert macro_horizon_gini(record) is None
 
 
@@ -348,12 +346,20 @@ def test_macro_horizon_gini_end_to_end_valid_and_deterministic():
     records = (fair_0, greedy_0, fair_1, greedy_1)
 
     first = summarize_macro_horizon_gini(
-        records, "s", "fair_wait", "greedy",
-        expected_seeds=(0, 1), min_pairs=1,
+        records,
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0, 1),
+        min_pairs=1,
     )
     second = summarize_macro_horizon_gini(
-        reversed(records), "s", "fair_wait", "greedy",
-        expected_seeds=(0, 1), min_pairs=1,
+        reversed(records),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0, 1),
+        min_pairs=1,
     )
 
     assert first.differences == pytest.approx((-0.1, -0.075))
@@ -372,16 +378,30 @@ def test_macro_horizon_gini_end_to_end_invalid_is_atomic():
     invalid_green = HorizonWaits(TriageCategory.GREEN, 2, 1.0, 0.4)
     object.__setattr__(invalid_green, "gini", float("inf"))
     greedy = RunRecord(
-        SCHEMA_VERSION, "s", "h", 7, "greedy", 8, 0, 1.0, (),
-        (HorizonWaits(TriageCategory.RED, 2, 1.0, 0.2),
-         HorizonWaits(TriageCategory.YELLOW, 2, 1.0, 0.3),
-         invalid_green,
-         HorizonWaits(TriageCategory.BLACK, 2, 1.0, 0.5)),
+        SCHEMA_VERSION,
+        "s",
+        "h",
+        7,
+        "greedy",
+        8,
+        0,
+        1.0,
+        (),
+        (
+            HorizonWaits(TriageCategory.RED, 2, 1.0, 0.2),
+            HorizonWaits(TriageCategory.YELLOW, 2, 1.0, 0.3),
+            invalid_green,
+            HorizonWaits(TriageCategory.BLACK, 2, 1.0, 0.5),
+        ),
     )
 
     result = summarize_macro_horizon_gini(
-        (fair, greedy), "s", "fair_wait", "greedy",
-        expected_seeds=(7,), min_pairs=1,
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(7,),
+        min_pairs=1,
     )
 
     assert result.differences == ()
@@ -404,16 +424,28 @@ def test_macro_horizon_gini_edge_values_zero_negative_and_above_one():
     greedy_above = _macro_record("greedy", ginis=(0.1, 0.2, 0.3, 0.4), seed=2)
 
     zero_result = summarize_macro_horizon_gini(
-        (zero, greedy_zero), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (zero, greedy_zero),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
     negative_result = summarize_macro_horizon_gini(
-        (negative, greedy_negative), "s", "fair_wait", "greedy",
-        expected_seeds=(1,), min_pairs=1,
+        (negative, greedy_negative),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(1,),
+        min_pairs=1,
     )
     above_result = summarize_macro_horizon_gini(
-        (above, greedy_above), "s", "fair_wait", "greedy",
-        expected_seeds=(2,), min_pairs=1,
+        (above, greedy_above),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(2,),
+        min_pairs=1,
     )
 
     assert zero_result.differences == (0.0,)
@@ -426,66 +458,138 @@ def test_macro_horizon_gini_identity_duplicate_missing_and_manifest_errors():
     greedy = _macro_record("greedy", seed=0)
 
     coverage = macro_horizon_gini_pair_coverage(
-        (fair, greedy), "s", "fair_wait", "greedy", expected_seeds=(0,),
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
     )
     assert coverage.eligible_pairs == 1
 
     with pytest.raises(ValueError, match="two records"):
         summarize_macro_horizon_gini(
-            (fair, fair), "s", "fair_wait", "greedy", expected_seeds=(0,),
+            (fair, fair),
+            "s",
+            "fair_wait",
+            "greedy",
+            expected_seeds=(0,),
         )
 
     with pytest.raises(ValueError, match="two records"):
         macro_horizon_gini_pair_coverage(
-            (fair, fair), "s", "fair_wait", "greedy", expected_seeds=(0,),
+            (fair, fair),
+            "s",
+            "fair_wait",
+            "greedy",
+            expected_seeds=(0,),
         )
 
     wrong_name = RunRecord(
-        SCHEMA_VERSION, "different-s", "h", 1, "fair_wait", 8, 0, 1.0, (),
+        SCHEMA_VERSION,
+        "different-s",
+        "h",
+        1,
+        "fair_wait",
+        8,
+        0,
+        1.0,
+        (),
         fair.horizon_waits,
     )
     wrong_hash = RunRecord(
-        SCHEMA_VERSION, "s", "different-h", 0, "greedy", 8, 0, 1.0, (),
+        SCHEMA_VERSION,
+        "s",
+        "different-h",
+        0,
+        "greedy",
+        8,
+        0,
+        1.0,
+        (),
         greedy.horizon_waits,
     )
 
     missing_result = summarize_macro_horizon_gini(
-        (fair,), "s", "fair_wait", "greedy", expected_seeds=(0, 1), min_pairs=1,
+        (fair,),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0, 1),
+        min_pairs=1,
     )
     assert missing_result.coverage.missing_record_pairs == 2
 
     name_result = summarize_macro_horizon_gini(
-        (wrong_name, RunRecord(SCHEMA_VERSION, "s", "h", 1, "greedy", 8, 0, 1.0, (), greedy.horizon_waits)),
-        "s", "fair_wait", "greedy",
-        expected_seeds=(1,), min_pairs=1,
+        (
+            wrong_name,
+            RunRecord(
+                SCHEMA_VERSION,
+                "s",
+                "h",
+                1,
+                "greedy",
+                8,
+                0,
+                1.0,
+                (),
+                greedy.horizon_waits,
+            ),
+        ),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(1,),
+        min_pairs=1,
     )
     assert name_result.coverage.pair_identity_mismatch_pairs == 1
 
     hash_result = summarize_macro_horizon_gini(
-        (fair, wrong_hash), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (fair, wrong_hash),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
     assert hash_result.coverage.pair_identity_mismatch_pairs == 1
 
     with pytest.raises(ValueError, match="outside the expected seed manifest"):
         summarize_macro_horizon_gini(
-            (fair, greedy), "s", "fair_wait", "greedy",
-            expected_seeds=(1,), min_pairs=1,
+            (fair, greedy),
+            "s",
+            "fair_wait",
+            "greedy",
+            expected_seeds=(1,),
+            min_pairs=1,
         )
 
 
 def test_macro_horizon_gini_multiple_reasons_and_expected_total():
     fair = RunRecord(
-        SCHEMA_VERSION, "s", "h", 0, "fair_wait", 8, 0, 1.0, (),
-        (HorizonWaits(TriageCategory.RED, 1, 1.0, None),
-         HorizonWaits(TriageCategory.YELLOW, 1, 1.0, None),
-         HorizonWaits(TriageCategory.GREEN, 1, 1.0, None),
-         HorizonWaits(TriageCategory.BLACK, 1, 1.0, None)),
+        SCHEMA_VERSION,
+        "s",
+        "h",
+        0,
+        "fair_wait",
+        8,
+        0,
+        1.0,
+        (),
+        (
+            HorizonWaits(TriageCategory.RED, 1, 1.0, None),
+            HorizonWaits(TriageCategory.YELLOW, 1, 1.0, None),
+            HorizonWaits(TriageCategory.GREEN, 1, 1.0, None),
+            HorizonWaits(TriageCategory.BLACK, 1, 1.0, None),
+        ),
     )
     greedy = _macro_record("greedy", seed=0)
     result = summarize_macro_horizon_gini(
-        (fair, greedy), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
     assert result.coverage.expected_pairs == 1
     assert result.coverage.eligible_pairs + result.coverage.excluded_pairs == 1
@@ -497,14 +601,22 @@ def test_macro_horizon_gini_multiple_reasons_and_expected_total():
 def test_macro_summary_rejects_invalid_min_pairs_even_with_no_eligible_pairs(bad):
     with pytest.raises(ValueError, match="min_pairs"):
         summarize_macro_horizon_gini(
-            (), "s", "fair_wait", "greedy",
-            expected_seeds=(0,), min_pairs=bad,
+            (),
+            "s",
+            "fair_wait",
+            "greedy",
+            expected_seeds=(0,),
+            min_pairs=bad,
         )
 
 
 def test_macro_coverage_empty_manifest_is_unambiguously_reconciled():
     coverage = macro_horizon_gini_pair_coverage(
-        (), "s", "fair_wait", "greedy", expected_seeds=(),
+        (),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(),
     )
     assert coverage.expected_pairs == 0
     assert coverage.eligible_pairs == 0
@@ -539,8 +651,12 @@ def test_atomic_macro_category_defects_exclude_entire_pair():
     greedy = _macro_record("greedy", seed=0)
 
     result = summarize_macro_horizon_gini(
-        (fair, greedy), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
 
     assert result.differences == ()
@@ -566,8 +682,12 @@ def test_macro_category_above_one_excludes_without_partial_average():
     greedy = _macro_record("greedy", seed=0)
 
     result = summarize_macro_horizon_gini(
-        (fair, greedy), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
     assert result.differences == ()
     assert result.coverage.invalid_metric_pairs == 1
@@ -577,29 +697,37 @@ def test_macro_duplicate_records_for_each_requested_policy_raise():
     fair = _macro_record("fair_wait", seed=0)
     fair_duplicate = _macro_record("fair_wait", seed=0)
     with pytest.raises(ValueError, match="fair_wait"):
-        classify_macro_pairs(
-            (fair, fair_duplicate), "s", "fair_wait", "greedy"
-        )
+        classify_macro_pairs((fair, fair_duplicate), "s", "fair_wait", "greedy")
 
     greedy = _macro_record("greedy", seed=1)
     greedy_duplicate = _macro_record("greedy", seed=1)
     with pytest.raises(ValueError, match="greedy"):
-        classify_macro_pairs(
-            (greedy, greedy_duplicate), "s", "fair_wait", "greedy"
-        )
+        classify_macro_pairs((greedy, greedy_duplicate), "s", "fair_wait", "greedy")
 
 
 def test_macro_simultaneous_spec_name_and_hash_mismatch_is_excluded():
     fair = _macro_record("fair_wait", seed=0, spec_hash="hash-a")
     fair = RunRecord(
-        SCHEMA_VERSION, "different-s", "hash-a", 0, "fair_wait", 8, 0, 1.0, (),
+        SCHEMA_VERSION,
+        "different-s",
+        "hash-a",
+        0,
+        "fair_wait",
+        8,
+        0,
+        1.0,
+        (),
         fair.horizon_waits,
     )
     greedy = _macro_record("greedy", seed=0, spec_hash="hash-b")
 
     result = summarize_macro_horizon_gini(
-        (fair, greedy), "s", "fair_wait", "greedy",
-        expected_seeds=(0,), min_pairs=1,
+        (fair, greedy),
+        "s",
+        "fair_wait",
+        "greedy",
+        expected_seeds=(0,),
+        min_pairs=1,
     )
     assert result.differences == ()
     assert result.coverage.pair_identity_mismatch_pairs == 1

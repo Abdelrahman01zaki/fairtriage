@@ -282,7 +282,9 @@ def atomic_macro_eligibility(
                 None,
             )
             if horizon_row is None:
-                category_status.append((category.name, f"{policy_name}:missing_category"))
+                category_status.append(
+                    (category.name, f"{policy_name}:missing_category")
+                )
                 eligible = False
                 continue
             if horizon_row.count < 2:
@@ -311,7 +313,9 @@ def atomic_macro_eligibility(
 
     if eligible:
         return AtomicMacroEligibility(True, "eligible", tuple(category_status))
-    return AtomicMacroEligibility(False, "atomic_eligibility_failed", tuple(category_status))
+    return AtomicMacroEligibility(
+        False, "atomic_eligibility_failed", tuple(category_status)
+    )
 
 
 def classify_macro_pairs(
@@ -357,7 +361,9 @@ def classify_macro_pairs(
 
     for seed in by_seed:
         if expected is not None and seed not in seen_expected:
-            raise ValueError(f"observed seed {seed} is outside the expected seed manifest")
+            raise ValueError(
+                f"observed seed {seed} is outside the expected seed manifest"
+            )
 
     seed_manifest = sorted(seen_expected) if expected is not None else sorted(by_seed)
     classifications: list[MacroPairClassification] = []
@@ -369,12 +375,15 @@ def classify_macro_pairs(
             classifications.append(
                 MacroPairClassification(
                     seed,
-                    AtomicMacroEligibility(False, "missing_policy_record", ()) ,
+                    AtomicMacroEligibility(False, "missing_policy_record", ()),
                     None,
                 )
             )
             continue
-        if fair_wait_record.spec_name != spec_name or greedy_record.spec_name != spec_name:
+        if (
+            fair_wait_record.spec_name != spec_name
+            or greedy_record.spec_name != spec_name
+        ):
             classifications.append(
                 MacroPairClassification(
                     seed,
@@ -424,9 +433,7 @@ def macro_paired_differences(
         if item.eligibility.eligible and item.difference is not None
     ]
     exclusions = [
-        item.eligibility
-        for item in classifications
-        if not item.eligibility.eligible
+        item.eligibility for item in classifications if not item.eligibility.eligible
     ]
     return differences, exclusions
 

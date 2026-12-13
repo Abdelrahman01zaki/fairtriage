@@ -6,14 +6,23 @@ import os
 import platform
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
+from typing import cast
 
 from ai_intelligence_lab.fairtriage.benchmark.experiment_manifest import (
-    load_experiment_manifest,
+    ValidatedExperimentManifest,
     canonical_manifest_json,
+    load_experiment_manifest,
 )
+from ai_intelligence_lab.fairtriage.benchmark.paired_run import PairedRunResult
+from ai_intelligence_lab.fairtriage.benchmark.records import RunRecord
 from ai_intelligence_lab.fairtriage.benchmark.storage import write_records
+from ai_intelligence_lab.fairtriage.scenarios.generator import FixedQuotaConfig
+
+DispatchResult = (
+    tuple[tuple[RunRecord, ...], tuple[PairedRunResult, ...]] | tuple[RunRecord, ...]
+)
 
 
 def _git_revision() -> str:
@@ -28,18 +37,20 @@ def _git_revision() -> str:
         return "unavailable"
 
 
-def _fixed_quota_argument(manifest):
+def _fixed_quota_argument(
+    manifest: ValidatedExperimentManifest,
+) -> FixedQuotaConfig | dict[str, FixedQuotaConfig] | None:
     if manifest.generation.mode == "probabilistic":
         return None
     if manifest.generation.global_quotas is not None:
         return manifest.generation.global_quotas
-    return {
-        name: quotas
-        for name, quotas in manifest.generation.per_spec_quotas
-    }
+    return {name: quotas for name, quotas in manifest.generation.per_spec_quotas}
 
 
-def _dispatch(manifest, argv: tuple[str, ...]):
+def _dispatch(
+    manifest: ValidatedExperimentManifest,
+    argv: tuple[str, ...],
+) -> tuple[tuple[RunRecord, ...], tuple[PairedRunResult, ...]]:
     """Dispatch exactly the manifest-selected grid specs and policy IDs."""
     fixed_quotas = _fixed_quota_argument(manifest)
     selected_specs = tuple(name for name, _spec, _hash in manifest.selected_specs)
@@ -47,6 +58,7 @@ def _dispatch(manifest, argv: tuple[str, ...]):
 
     if manifest.workflow == "base_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid import run_grid
+
         records = run_grid(
             manifest.seeds,
             stay_minutes=manifest.stay_minutes,
@@ -59,6 +71,7 @@ def _dispatch(manifest, argv: tuple[str, ...]):
 
     if manifest.workflow == "specialty_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid_specialty import run_grid
+
         records = run_grid(
             manifest.seeds,
             stay_minutes=manifest.stay_minutes,
@@ -71,6 +84,7 @@ def _dispatch(manifest, argv: tuple[str, ...]):
 
     if manifest.workflow == "repositioning_grid":
         from ai_intelligence_lab.fairtriage.benchmark.grid_repositioning import run_grid
+
         records = run_grid(
             manifest.seeds,
             stay_minutes=manifest.stay_minutes,
@@ -83,11 +97,17 @@ def _dispatch(manifest, argv: tuple[str, ...]):
     raise ValueError(f"unknown workflow {manifest.workflow!r}")
 
 
-def _write_bundle(manifest, dispatch_result, invocation: tuple[str, ...]) -> None:
+def _write_bundle(
+    manifest: ValidatedExperimentManifest,
+    dispatch_result: DispatchResult,
+    invocation: tuple[str, ...],
+) -> None:
+    pairs: tuple[PairedRunResult, ...] = ()
     if isinstance(dispatch_result, tuple) and len(dispatch_result) == 2:
-        records, pairs = dispatch_result
+        records = cast(tuple[RunRecord, ...], dispatch_result[0])
+        pairs = cast(tuple[PairedRunResult, ...], dispatch_result[1])
     else:
-        records, pairs = dispatch_result, ()
+        records = dispatch_result
     if manifest.output.exists():
         raise ValueError(f"output destination already exists: {manifest.output}")
 
@@ -110,10 +130,13 @@ def _write_bundle(manifest, dispatch_result, invocation: tuple[str, ...]) -> Non
 
     generation_path = staging / "generation.jsonl"
     with generation_path.open("x", encoding="utf-8", newline="\n") as handle:
-        for name, spec, spec_hash in manifest.selected_specs:
+        for name, spec, _spec_hash in manifest.selected_specs:
             quotas = manifest.generation.quota_for(name)
             for seed in manifest.seeds:
-                from ai_intelligence_lab.fairtriage.benchmark.records import generation_manifest
+                from ai_intelligence_lab.fairtriage.benchmark.records import (
+                    generation_manifest,
+                )
+
                 row = generation_manifest(name, spec, seed, fixed_quotas=quotas)
                 handle.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
 
@@ -122,19 +145,30 @@ def _write_bundle(manifest, dispatch_result, invocation: tuple[str, ...]) -> Non
     if pairs:
         paired = staging / "paired"
         paired.mkdir()
-        from ai_intelligence_lab.fairtriage.benchmark.paired_run import write_paired_sidecar
+        from ai_intelligence_lab.fairtriage.benchmark.paired_run import (
+            write_paired_sidecar,
+        )
+
         for pair in pairs:
             pair_path = paired / f"{pair.spec_name}-seed-{pair.seed}.jsonl"
             write_paired_sidecar(pair_path, pair)
 
-    status_json = json.dumps({
-        "status": "complete",
-        "git_revision": _git_revision(),
-        "python_version": platform.python_version(),
-        "platform": platform.platform(),
-        "invocation": list(invocation),
-        "record_count": len(records),
-    }, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+    status_json = (
+        json.dumps(
+            {
+                "status": "complete",
+                "git_revision": _git_revision(),
+                "python_version": platform.python_version(),
+                "platform": platform.platform(),
+                "invocation": list(invocation),
+                "record_count": len(records),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        + "\n"
+    )
 
     staging.rename(manifest.output)
 
@@ -153,7 +187,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = tuple(argv) if argv is not None else tuple(sys.argv[1:])
     parser = argparse.ArgumentParser(
         prog="python -m ai_intelligence_lab.fairtriage.benchmark.experiment",
-        description="Run one of the three existing FairTriage grids from a validated manifest.",
+        description=(
+            "Run one of the three existing FairTriage grids from a validated manifest."
+        ),
     )
     parser.add_argument("manifest", type=Path)
     parsed = parser.parse_args(args)
@@ -161,7 +197,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         manifest = load_experiment_manifest(parsed.manifest)
         dispatch_result = _dispatch(manifest, args)
-        _write_bundle(manifest, dispatch_result, ("python", "-m", "ai_intelligence_lab.fairtriage.benchmark.experiment", str(parsed.manifest), *args))
+        _write_bundle(
+            manifest,
+            dispatch_result,
+            (
+                "python",
+                "-m",
+                "ai_intelligence_lab.fairtriage.benchmark.experiment",
+                str(parsed.manifest),
+                *args,
+            ),
+        )
     except (ValueError, OSError, FileExistsError) as error:
         print(f"experiment manifest error: {error}", file=sys.stderr)
         return 2

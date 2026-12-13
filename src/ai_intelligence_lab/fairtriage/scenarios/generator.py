@@ -11,7 +11,7 @@ incidents. A result is only worth stating over a range of specs.
 
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from ai_intelligence_lab.core.numeric import is_finite_number
@@ -269,11 +269,7 @@ def generate_fixed_quota_scenario(
         Ambulance(f"A{number}", base) for number, base in enumerate(bases, start=1)
     )
 
-    categories = [
-        category
-        for category, count in quota_items
-        for _ in range(count)
-    ]
+    categories = [category for category, count in quota_items for _ in range(count)]
     category_rng.shuffle(categories)
     casualties = tuple(
         Casualty(
@@ -294,7 +290,7 @@ def generate_scenario_for_experiment(
     *,
     seed: int,
     fixed_quotas: Mapping[TriageCategory, int] | FixedQuotaConfig | None = None,
-    probabilistic_generator=None,
+    probabilistic_generator: Callable[..., Scenario] | None = None,
 ) -> Scenario:
     """Select fixed-quota or legacy probabilistic scenario generation once."""
     seed_value = _require_strict_int(seed, "seed")

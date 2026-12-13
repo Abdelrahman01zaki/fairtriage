@@ -20,7 +20,10 @@ from ai_intelligence_lab.fairtriage.benchmark.storage import (
     write_records,
 )
 from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
-from ai_intelligence_lab.fairtriage.fairness.metrics import CategoryFairness, HorizonWaits
+from ai_intelligence_lab.fairtriage.fairness.metrics import (
+    CategoryFairness,
+    HorizonWaits,
+)
 from ai_intelligence_lab.fairtriage.scenarios.generator import ScenarioSpec
 from ai_intelligence_lab.fairtriage.transport.priority import fifo
 

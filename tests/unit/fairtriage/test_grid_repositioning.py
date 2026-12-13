@@ -15,7 +15,9 @@ from ai_intelligence_lab.fairtriage.benchmark.runner import (
 SEEDS = tuple(range(8))
 
 
-def test_manifest_selected_spec_filter_executes_only_selected_repositioning_cells() -> None:
+def test_manifest_selected_spec_filter_executes_only_selected_repositioning_cells() -> (
+    None
+):
     from ai_intelligence_lab.fairtriage.domain.triage import TriageCategory
 
     selected = ("b1_a2_w0", "b2_a3_w60")

@@ -273,14 +273,18 @@ def test_fixed_quotas_generate_exact_category_counts_and_resources():
     incident = scenario.incident
     assert len(incident.casualties) == spec.casualties
     assert sum(count for count in QUOTAS.values()) == spec.casualties
-    assert tuple(len(incident.in_category(category)) for category in TriageCategory) == (
+    assert tuple(
+        len(incident.in_category(category)) for category in TriageCategory
+    ) == (
         3,
         2,
         2,
         1,
     )
     assert len(scenario.hospitals) == spec.hospitals
-    assert all(hospital.beds == spec.beds_per_hospital for hospital in scenario.hospitals)
+    assert all(
+        hospital.beds == spec.beds_per_hospital for hospital in scenario.hospitals
+    )
     assert len(scenario.ambulances) == spec.ambulances
     assert len(scenario.network.junctions) == spec.junctions
     assert len(scenario.network.roads) == spec.junctions - 1 + spec.extra_roads
@@ -302,8 +306,7 @@ def test_fixed_quotas_generate_exact_category_counts_and_resources():
         for hospital in scenario.hospitals
     )
     assert all(
-        casualty.needs == frozenset({"burns"})
-        or casualty.needs == frozenset()
+        casualty.needs == frozenset({"burns"}) or casualty.needs == frozenset()
         for casualty in incident.casualties
     )
 
@@ -318,16 +321,20 @@ def test_fixed_quotas_are_reproducible_and_seed_changes_stochastic_details():
     assert first == repeated
     assert first.incident.casualties == repeated.incident.casualties
     assert second != first
-    assert tuple(casualty.reported_at for casualty in first.incident.casualties) != tuple(
-        casualty.reported_at for casualty in second.incident.casualties
-    )
-    assert tuple(len(first.incident.in_category(category)) for category in TriageCategory) == (
+    assert tuple(
+        casualty.reported_at for casualty in first.incident.casualties
+    ) != tuple(casualty.reported_at for casualty in second.incident.casualties)
+    assert tuple(
+        len(first.incident.in_category(category)) for category in TriageCategory
+    ) == (
         3,
         2,
         2,
         1,
     )
-    assert tuple(len(second.incident.in_category(category)) for category in TriageCategory) == (
+    assert tuple(
+        len(second.incident.in_category(category)) for category in TriageCategory
+    ) == (
         3,
         2,
         2,
@@ -379,7 +386,7 @@ def test_fixed_quotas_reject_invalid_seeds(bad_seed):
 
 
 def test_fixed_quotas_reject_total_mismatch():
-    with pytest.raises(ValueError, match="total must equal spec.casualties"):
+    with pytest.raises(ValueError, match=r"total must equal spec\.casualties"):
         generate_fixed_quota_scenario(
             ScenarioSpec(casualties=8),
             quotas={RED: 2, YELLOW: 2, GREEN: 2, BLACK: 1},

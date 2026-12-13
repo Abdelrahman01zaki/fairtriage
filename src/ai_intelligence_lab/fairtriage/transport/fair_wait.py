@@ -286,9 +286,7 @@ class FairWaitAllocator:
         }
 
         travel_fractions = [Fraction(cost) for _, _, cost in pairs]
-        travel_one = math.lcm(
-            *(value.denominator for value in travel_fractions)
-        )
+        travel_one = math.lcm(*(value.denominator for value in travel_fractions))
         travel_whole = [
             value.numerator * (travel_one // value.denominator)
             for value in travel_fractions
@@ -392,9 +390,7 @@ def _normalized_exposure_weights(
     for members in groups.values():
         if len(members) < 2:
             continue
-        total_exposure = sum(
-            (item.waiting_age for item in members), start=Fraction(0)
-        )
+        total_exposure = sum((item.waiting_age for item in members), start=Fraction(0))
         if total_exposure == 0:
             continue
         for item in members:
