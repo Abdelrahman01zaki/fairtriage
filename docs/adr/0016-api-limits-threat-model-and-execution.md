@@ -10,9 +10,11 @@ adoption decision.
 
 ## Context
 
-ADR 0015 chose FastAPI/Pydantic for `apps/api`; its only route remains
-`GET /health`. B1 provides the canonical `fairtriage.experiment` manifest,
-validation, runner, JSONL records, and artifact bundle. The API must reuse
+ADR 0015 chose FastAPI/Pydantic for `apps/api`. Its implemented routes are
+`GET /health` and the read-only `GET /evidence/{evidence_id}` projection; no
+experiment-submission or execution route is enabled. B1 provides the canonical
+`fairtriage.experiment` manifest, validation, runner, JSONL records, and artifact
+bundle. The API must reuse
 those research semantics rather than create a parallel experiment contract
 or duplicate simulation and allocation logic. Local lifecycle metadata uses
 the SQLite decision in [ADR 0019](0019-sqlite-local-experiment-lifecycle-store.md).
@@ -53,7 +55,12 @@ The server runs on the planner's own machine. It has no accounts and no
 authentication. What it protects: the machine's CPU and memory, the stored
 experiments, and the correctness of the results. Out of scope: any other
 address than 127.0.0.1, several users, remote deployment. Binding to another
-address needs a new ADR.
+address needs a new ADR. The application factory's Host validation does not
+bind the listening socket. Until a launcher is approved, deployment must bind
+explicitly to `127.0.0.1`; Host validation is an additional control, not a
+substitute. A proxy rewriting an external request's Host to an allowed value
+does not establish locality and is not approved. No network-accessible launch
+configuration is approved.
 
 1. A web page in the user's browser reaches the local server by DNS
    rebinding or a foreign `Host` header. An advisory for another project
@@ -214,15 +221,17 @@ model, or admission budget.
   at access time, with symlink escapes rejected.
 - Errors use one machine-readable envelope:
   `{"error":{"code":"...","message":"..."}}`. Initial mappings are
-  `413 request_too_large`, `422 invalid_manifest` or `invalid_request`,
-  `404 unknown_experiment` or `unknown_artifact`, `409 invalid_transition`,
-  `429 capacity_rejected`, and `503 worker_unavailable`. Use 429 when the
-  service is healthy but the request exceeds current admission capacity; use
-  503 when the worker service is unavailable or shutting down. Messages are
-  safe for clients and never include tracebacks, local paths, or internal
-  exception details. The OpenAPI contract and tests must preserve these codes
-  and status categories; field-level details may be added without changing the
-  envelope.
+  `400 invalid_host`, `413 request_too_large`, `422 invalid_manifest` or
+  `invalid_request`, `404 route_not_found`, `unknown_experiment`, or
+  `unknown_artifact`, `405 method_not_allowed`, `409 invalid_transition`,
+  `429 capacity_rejected`, and `503 worker_unavailable`. A framework HTTP error
+  without a specific mapping uses `http_error` with its original status and a
+  generic safe message. Use 429 when the service is healthy but the request
+  exceeds current admission capacity; use 503 when the worker service is
+  unavailable or shutting down. Messages are safe for clients and never include
+  tracebacks, local paths, request values, or internal exception details. The
+  OpenAPI contract and tests must preserve these codes and status categories;
+  field-level details may be added without changing the envelope.
 - Lifecycle values are `queued`, `running`, `cancel_requested`, `completed`,
   `failed`, `cancelled`, `timed_out`, and `interrupted`. A queued job may be
   cancelled immediately. A running job remains `cancel_requested` until its
