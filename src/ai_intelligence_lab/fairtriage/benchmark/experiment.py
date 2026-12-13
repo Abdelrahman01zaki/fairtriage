@@ -204,7 +204,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "python",
                 "-m",
                 "ai_intelligence_lab.fairtriage.benchmark.experiment",
-                str(parsed.manifest),
                 *args,
             ),
         )

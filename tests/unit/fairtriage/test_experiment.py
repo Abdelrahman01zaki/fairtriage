@@ -36,12 +36,23 @@ def test_manifest_cli_dispatches_and_reports_success(tmp_path, monkeypatch):
     path = tmp_path / "experiment.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
+    invocations = []
     monkeypatch.setattr(experiment_module, "_dispatch", lambda manifest, argv: ())
     monkeypatch.setattr(
-        experiment_module, "_write_bundle", lambda manifest, records, argv: None
+        experiment_module,
+        "_write_bundle",
+        lambda _manifest, _records, invocation: invocations.append(invocation),
     )
 
     assert experiment_module.main([str(path)]) == 0
+    assert invocations == [
+        (
+            "python",
+            "-m",
+            "ai_intelligence_lab.fairtriage.benchmark.experiment",
+            str(path),
+        )
+    ]
 
 
 def test_bundle_publishes_paired_sidecar_files(tmp_path, monkeypatch):
